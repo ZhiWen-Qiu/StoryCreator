@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StoryCreator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Story">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121418" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f5f7; --panel:#fff; --panel2:#f8f9fb; --text:#1d2330; --muted:#6b7280; --line:#e3e6eb; --line2:#c9ced6;
+  --warn:#b91c1c; --ok:#0d9488; --dot:#ea580c; --accent:#0f766e;
+  --g0:#dbe5f6; --g1:#fdf0cd; --g2:#ebecee;   /* 角色檔案的三組顏色 */
+}
+@media (prefers-color-scheme: dark){
+  :root{ color-scheme:dark;
+    --bg:#121418; --panel:#1b1e24; --panel2:#22262d; --text:#e6e8ec; --muted:#9097a3; --line:#2c3038; --line2:#454b56;
+    --warn:#f87171; --ok:#2dd4bf; --accent:#2dd4bf;
+    --g0:#26344d; --g1:#423819; --g2:#2f333b; }
+}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;padding-left:58px;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,"Microsoft JhengHei",sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--line2)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.spacer{flex:1}
+.muted{color:var(--muted);font-size:12px}
+.ib{display:inline-flex;align-items:center;justify-content:center;padding:5px;border:1px solid transparent;background:none;color:var(--muted);border-radius:6px;line-height:1}
+.ib:hover{border-color:var(--line);color:var(--text);background:var(--panel2)}
+.ib.del:hover{color:var(--warn)}
+
+/* ---- 側邊欄 ---- */
+#bar{position:fixed;left:0;top:0;bottom:0;z-index:20;width:58px;display:flex;flex-direction:column;gap:6px;align-items:center;padding:10px 0;border-right:1px solid var(--line);background:var(--panel)}
+#bar .ib{padding:9px}
+.tile{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font-size:17px;font-weight:600}
+.tile:hover{color:var(--text);background:var(--panel2)}
+.tile.on{color:var(--accent);background:var(--panel2);border-color:var(--accent)}
+#tiles{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:auto;scrollbar-width:none;border-top:1px solid var(--line);padding-top:8px}
+#tiles::-webkit-scrollbar{display:none}
+.drop{outline:2px dashed var(--accent)!important;outline-offset:-2px}
+#syncBtn{position:relative}
+#syncBtn.ok{color:var(--ok)}
+#syncBtn.err{color:var(--warn)}
+#syncBtn.busy svg{animation:pulse 1s ease-in-out infinite}
+#syncBtn.login{color:var(--accent);animation:pulse 2s ease-in-out infinite}
+#syncBtn.dirty::after{content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--dot)}
+@keyframes pulse{50%{opacity:.35}}
+
+/* ---- 總覽 ---- */
+#page{height:100%;overflow:hidden}
+.over{height:100%;overflow:auto;padding:16px 20px 32px}
+.over>div{max-width:1100px;margin:0 auto}
+.sec{display:flex;align-items:center;gap:8px;margin:22px 0 10px;color:var(--muted)}
+.sec:first-child{margin-top:0}
+.sec b{color:var(--text);font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{display:flex;flex-direction:column;gap:6px;min-height:110px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;text-align:left;font-weight:400}
+.card:hover{border-color:var(--accent)}
+.card.new{align-items:center;justify-content:center;color:var(--muted);border-style:dashed;background:none}
+.card .t{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
+.card .p{flex:1;color:var(--muted);font-size:13px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow-wrap:anywhere;width:100%}
+.card .foot{display:flex;align-items:center;color:var(--muted);font-size:11px}
+.av{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--panel);background:var(--g0);color:var(--text);font-size:11px;overflow:hidden}
+.av+.av{margin-left:-7px}
+.av img,.pic img{width:100%;height:100%;object-fit:cover;display:block}
+img:not([src]){visibility:hidden}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:12px}
+.char{display:flex;flex-direction:column;padding:0;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;text-align:left}
+.char:hover{border-color:var(--accent)}
+.char .pic{width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:var(--panel2);color:var(--line2);font-size:40px;overflow:hidden}
+.char .n{padding:7px 10px 0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;min-height:28px}
+.char .j{padding:0 10px 8px;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;min-height:25px}
+.char.new{border-style:dashed;background:none;align-items:center;justify-content:center;color:var(--muted);min-height:124px}
+
+/* ---- 文字編輯（故事、靈感） ---- */
+.work{height:100%;display:flex;flex-direction:column;padding:10px 14px 14px;gap:8px}
+.head{display:flex;align-items:center;gap:4px;flex:none}
+.head .title{flex:1;min-width:0;font-size:19px;font-weight:600;padding:5px 8px;background:none;border:1px solid transparent;border-radius:6px}
+.head .title:hover{border-color:var(--line)}
+.cnt{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;padding:0 6px}
+.split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,var(--sx,58%)) 12px minmax(0,1fr)}
+.split.one{grid-template-columns:minmax(0,1fr)}
+.text{width:100%;height:100%;resize:none;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px max(20px,calc(50% - 380px));font-size:16px;line-height:1.9}
+.grab{position:relative;cursor:col-resize;touch-action:none}
+.grab::after{content:"";position:absolute;left:5px;top:50%;width:2px;height:40px;transform:translateY(-50%);border-radius:3px;background:var(--line2);opacity:.5}
+.grab:hover::after{height:100%;opacity:1;background:var(--accent)}
+.side{min-height:0;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.side .char{background:var(--panel2)}
+.mobtabs{display:none}
+
+/* ---- 角色檔案 ---- */
+.solo{height:100%;padding:10px 14px 14px}
+.solo .side{height:100%;max-width:820px;margin:0 auto}
+.chead{display:flex;align-items:center;gap:4px;margin-bottom:10px}
+.chead label{display:flex;align-items:center;gap:6px;color:var(--muted);min-width:0}
+.chead select{min-width:0;max-width:200px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.imgs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.imgs .th{width:104px;height:104px;padding:0;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--panel2)}
+.imgs .th img{width:100%;height:100%;object-fit:cover}
+.imgs .add{border-style:dashed;background:none}
+.sheet{border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.fld{display:grid;grid-template-columns:7.6em minmax(0,1fr);border-top:1px solid var(--line)}
+.fld:first-child{border-top:none}
+.fld.sep{border-top:2px solid var(--line2)}
+.fld span{display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font-size:13px;background:var(--c)}
+.fld textarea{display:block;width:100%;min-height:36px;resize:none;overflow:hidden;border:none;background:none;padding:7px 10px;line-height:1.6;field-sizing:content}
+
+/* ---- 浮出來的東西 ---- */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;background:var(--text);color:var(--panel);box-shadow:0 6px 20px rgba(0,0,0,.35);max-width:calc(100vw - 24px)}
+#toast .ib{color:inherit;padding:3px}
+#toast .ib:hover{background:none;border-color:currentColor}
+#setPop{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}
+.box{display:flex;flex-direction:column;gap:10px;min-width:240px;padding:16px 20px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.box button{display:flex;align-items:center;gap:8px;padding:7px 10px}
+#view{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.88);touch-action:pan-y}
+#view img{max-width:100vw;max-height:100vh;max-height:100dvh}
+#view .ib{position:absolute;color:#fff;background:rgba(0,0,0,.45);padding:10px;border-radius:50%}
+#vPrev{left:12px;top:50%}#vNext{right:12px;top:50%}
+#vX{right:12px;top:calc(12px + env(safe-area-inset-top))}
+#vDel{right:64px;top:calc(12px + env(safe-area-inset-top))}
+#vStar{right:116px;top:calc(12px + env(safe-area-inset-top))}
+#vStar.on svg{fill:currentColor}
+
+/* ---- 手機 ---- */
+@media (max-width:700px){
+  body{padding:env(safe-area-inset-top) 0 calc(56px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  #bar{top:auto;right:0;width:auto;height:calc(56px + env(safe-area-inset-bottom));flex-direction:row;padding:0 8px env(safe-area-inset-bottom);border-right:none;border-top:1px solid var(--line)}
+  #tiles{flex-direction:row;height:100%;width:auto;border-top:none;border-left:1px solid var(--line);padding:0 0 0 8px}
+  body:has(:is(#page input,#page textarea):focus){padding-bottom:0}
+  body:has(:is(#page input,#page textarea):focus) #bar{display:none}   /* 打字時把下面的導覽列收起來 */
+  input,select,textarea{font-size:16px!important}                      /* 小於 16px 的話 iPhone 一點輸入框就會放大 */
+  .head .title{font-size:18px!important}
+  .over{padding:12px 12px 24px}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .chars{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+  .work,.solo{padding:6px 8px 8px}
+  .text{padding:12px 14px}
+  .side{padding:10px}
+  .split{grid-template-columns:minmax(0,1fr)}
+  .grab{display:none}
+  .split[data-mv=text] .side,.split[data-mv=chars] .text{display:none}
+  .mobtabs{display:inline-flex}
+  .mobtabs .ib.on{color:var(--accent);background:var(--panel2)}
+  .ib{padding:8px}
+  .fld{grid-template-columns:5.6em minmax(0,1fr)}
+  #toast{bottom:calc(68px + env(safe-area-inset-bottom));width:max-content}
+}
+</style>
+</head>
+<body>
+<nav id="bar">
+  <button class="tile" id="home" title="總覽"></button>
+  <div id="tiles"></div>
+  <button class="ib" id="syncBtn"></button>
+  <button class="ib" id="setBtn" title="設定"></button>
+</nav>
+<div id="page"></div>
+<div id="toast" hidden></div>
+<div id="setPop" hidden><div class="box">
+  <button id="setSync"></button>
+  <button id="setDisc" title="資料留在這台裝置和雲端"></button>
+  <button id="setExport" title="全部資料，含圖片"></button>
+  <button id="setImport" title="檔案裡有的會取代現在的，其他不動"></button>
+</div></div>
+<div id="view" hidden><img id="vImg" alt="">
+  <button class="ib" id="vPrev" title="上一張 (←)"></button><button class="ib" id="vNext" title="下一張 (→)"></button>
+  <button class="ib" id="vStar" title="當作大頭照"></button><button class="ib del" id="vDel" title="刪除圖片"></button><button class="ib" id="vX" title="關閉 (Esc)"></button></div>
+<input type="file" id="pickImg" accept="image/*" multiple hidden>
+<input type="file" id="pickTxt" accept=".txt,.md,text/plain" hidden>
+<input type="file" id="pickJson" accept=".json,application/json" hidden>
+<script src="store.js"></script>
+<script src="sync.js"></script>
+<script>
+/* ===== 角色檔案的欄位：要加欄位、改名字、換順序都改這裡（英文代號是存檔用的，不要改） ===== */
+const FIELDS = [
+  [['name','名稱'],['age','年齡'],['look','外型'],['job','職業'],['speech','說話方式'],['catch','口頭禪']],
+  [['persona','個性'],['belief','信念'],['lack','開始時的缺憾'],['goal','在故事中的目標'],['profile','側寫'],['history','簡史']],
+  [['refPerson','人物參考'],['refLook','形象參考']],
+];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICONS = {
+  home:'<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>',
+  book:'<path d="M4 4.5h5.5A2.5 2.5 0 0 1 12 7v13a2 2 0 0 0-2-2H4zM20 4.5h-5.5A2.5 2.5 0 0 0 12 7v13a2 2 0 0 1 2-2h6z"/>',
+  bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  people:'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.6A5 5 0 0 1 21 19.5"/>',
+  doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 5 4"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  back:'<path d="M19 12H5M11 6l-6 6 6 6"/>', chevl:'<path d="m15 6-6 6 6 6"/>', chevr:'<path d="m9 6 6 6-6 6"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  star:'<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', upload:'<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  cloudok:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 3.5-3.5"/>',
+  cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
+  cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
+  cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
+};
+const icon = (n, sz) => '<svg viewBox="0 0 24 24" width="'+(sz||17)+'" height="'+(sz||17)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>';
+const btn = (act, ic, tip, cls) => '<button class="ib '+(cls||'')+'" data-act="'+act+'" title="'+tip+'">'+icon(ic)+'</button>';
+const first = s => esc(Array.from((s||'').trim())[0] || '');
+
+/* ===== 資料的捷徑 ===== */
+const byAt = (a, b) => a.at - b.at;
+const stories = ()=> Store.all('story').sort(byAt);
+const storyOf = c => c.story && Store.get(c.story) ? c.story : null;   // 故事被刪掉的角色 = 沒歸類
+const charsOf = sid => Store.all('char').filter(c=>storyOf(c) === sid).sort(byAt);
+const isEmpty = r => r.type === 'char' ? !Object.keys(r.f).length && !r.imgs.length
+  : !r.title.trim() && !r.text.trim() && !(r.type === 'story' && charsOf(r.id).length);
+const day = t => { const d = new Date(t); return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate(); };
+const count = s => s.replace(/\s/g, '').length || '';
+
+/* ===== 圖片：畫面上寫 <img data-img="id">，畫完再把檔案填進去 ===== */
+const urls = new Map();
+async function imgUrl(id){
+  if(!urls.has(id)){ const b = await Store.getImg(id); if(!b) return null; if(!urls.has(id)) urls.set(id, URL.createObjectURL(b)); }
+  return urls.get(id);
+}
+function fillImgs(){ document.querySelectorAll('img[data-img]:not([src])').forEach(async el=>{ const u = await imgUrl(el.dataset.img); if(u) el.src = u; }); }
+const img = id => '<img data-img="'+esc(id)+'" alt="" draggable="false">';
+// 照片太大就縮小（長邊 2400px），同步和載入才不會慢；GIF 不動
+async function shrink(file){
+  const bmp = await createImageBitmap(file).catch(()=>null);
+  if(!bmp) throw new Error('unreadable');
+  const k = 2400 / Math.max(bmp.width, bmp.height);
+  if(file.type === 'image/gif' || (k >= 1 && file.size < 1.5e6)) return file;
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * Math.min(1, k)); c.height = Math.round(bmp.height * Math.min(1, k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const to = (type, q) => new Promise(r=>c.toBlob(r, type, q));
+  let out = await to('image/webp', .9);
+  if(out?.type !== 'image/webp') out = await to(file.type === 'image/png' ? 'image/png' : 'image/jpeg', .9);
+  return out && out.size < file.size ? out : file;
+}
+async function addImages(files){
+  const id = curChar(); let bad = 0;
+  if(!id) return;
+  for(const f of files){
+    if(!f.type.startsWith('image/')) continue;
+    try{
+      const im = await Store.addImg(await shrink(f)), c = Store.get(id);
+      if(c) Store.update(id, {imgs: [...c.imgs, im]});
+    }catch(e){ bad++; }
+  }
+  if(bad) toast(icon('image')+' '+bad+' 張讀不了');
+  render();
+}
+
+/* ===== 網址：#s/故事[/角色]、#i/靈感、#c/沒歸類的角色，其他 = 總覽 ===== */
+function route(){
+  const [k, a, b] = location.hash.slice(1).split('/');
+  const r = a && Store.get(a);
+  if(k === 's' && r?.type === 'story'){ const c = b && Store.get(b); return {k:'s', id:a, cid: c && storyOf(c) === a ? b : null}; }
+  if(k === 'i' && r?.type === 'idea') return {k:'i', id:a};
+  if(k === 'c' && r?.type === 'char') return storyOf(r) ? {k:'s', id:r.story, cid:a} : {k:'c', cid:a};
+  return {k:''};
+}
+const hashOf = r => r.type === 'story' ? '#s/'+r.id : r.type === 'idea' ? '#i/'+r.id : storyOf(r) ? '#s/'+r.story+'/'+r.id : '#c/'+r.id;
+const curChar = ()=> route().cid;
+const go = h => { if(location.hash === h || (!h && !location.hash)) render(); else location.hash = h; };
+let shown = {k:''}, mv = 'text';
+addEventListener('hashchange', ()=>{
+  const now = route();
+  closeView();
+  if(now.cid && now.cid !== shown.cid) mv = 'chars';
+  else if(now.id !== shown.id) mv = 'text';
+  for(const id of [shown.cid, shown.id]) if(id && id !== now.id && id !== now.cid){   // 離開時還是空的就不留
+    const r = Store.get(id); if(r && isEmpty(r)) Store.remove(id);
+  }
+  shown = now; render();
+});
+
+/* ===== 畫面 ===== */
+const avatar = c => '<span class="av" title="'+esc(c.f.name||'')+'">'+(c.imgs[0] ? img(c.imgs[0]) : first(c.f.name) || icon('user', 12))+'</span>';
+const charCard = c => '<button class="char" draggable="true" data-open="'+esc(c.id)+'"><span class="pic">'+(c.imgs[0] ? img(c.imgs[0]) : first(c.f.name) || icon('user', 40))+'</span>'
+  + '<span class="n">'+esc(c.f.name||'')+'</span><span class="j">'+esc(c.f.job||'')+'</span></button>';
+const sec = (ic, tip, n, act) => '<div class="sec"><span title="'+tip+'">'+icon(ic, 18)+'</span><b>'+(n||'')+'</b><span class="spacer"></span>'+(n ? btn(act, 'plus', '新增'+tip) : '')+'</div>';
+const newCard = (cls, act, tip) => '<button class="'+cls+' new" data-act="'+act+'" title="新增'+tip+'">'+icon('plus', 24)+'</button>';
+
+function overHTML(){
+  const ss = stories(), ideas = Store.all('idea').sort((a,b)=>b.at-a.at), loose = charsOf(null);
+  return '<div class="over" data-scroll="over"><div>'
+    + sec('book', '故事', ss.length, 'newStory') + '<div class="cards">' + (ss.map(s=>{
+        const cs = charsOf(s.id);
+        return '<button class="card" data-open="'+esc(s.id)+'" data-into="'+esc(s.id)+'"><span class="t">'+(esc(s.title)||'—')+'</span><span class="p">'+esc(s.text.slice(0,200))+'</span>'
+          + '<span class="foot">'+cs.slice(0,6).map(avatar).join('')+(cs.length > 6 ? '&nbsp;+'+(cs.length-6) : '')+'</span></button>';
+      }).join('') || newCard('card', 'newStory', '故事')) + '</div>'
+    + sec('bulb', '靈感', ideas.length, 'newIdea') + '<div class="cards">' + (ideas.map(i=>
+        '<button class="card" data-open="'+esc(i.id)+'">'+(i.title ? '<span class="t">'+esc(i.title)+'</span>' : '')+'<span class="p">'+esc(i.text.slice(0,300))+'</span><span class="foot">'+day(i.at)+'</span></button>'
+      ).join('') || newCard('card', 'newIdea', '靈感')) + '</div>'
+    + sec('user', '還沒歸類的角色', loose.length, 'newChar') + '<div class="chars">' + (loose.map(charCard).join('') || newCard('char', 'newChar', '角色')) + '</div>'
+    + '</div></div>';
+}
+function headHTML(r, tabs){
+  return '<div class="head">'+btn('home', 'back', '總覽 (Esc)')
+    + '<input class="title" data-k="title" placeholder="標題" value="'+esc(r.title)+'"><span class="cnt" id="cnt" title="字數">'+count(r.text)+'</span>'
+    + (tabs ? '<span class="mobtabs"><button class="ib '+(mv==='text'?'on':'')+'" data-act="mvText" title="內容">'+icon('doc')+'</button><button class="ib '+(mv==='chars'?'on':'')+'" data-act="mvChars" title="角色">'+icon('people')+'</button></span>' : '')
+    + btn('txtIn', 'upload', '讀入文字檔（接在後面）') + btn('txtOut', 'download', '存成文字檔') + btn('del', 'trash', '刪除', 'del') + '</div>';
+}
+const textHTML = r => '<textarea class="text" data-k="text" data-scroll="text" placeholder="…" spellcheck="false">'+'\n'+esc(r.text)+'</textarea>';
+function charHTML(c, inStory){
+  return '<div class="chead">'+btn(inStory ? 'chars' : 'home', 'back', (inStory ? '所有角色' : '總覽')+' (Esc)')
+    + '<span class="spacer"></span><label title="屬於哪個故事">'+icon('book')+'<select data-move><option value="">—</option>'
+    + stories().map(s=>'<option value="'+esc(s.id)+'"'+(storyOf(c) === s.id ? ' selected' : '')+'>'+(esc(s.title)||'…')+'</option>').join('')+'</select></label>'
+    + btn('delChar', 'trash', '刪除角色', 'del')+'</div>'
+    + '<div class="imgs">'+c.imgs.map((id, i)=>'<button class="th" data-view="'+i+'">'+img(id)+'</button>').join('')
+    + '<button class="th add" data-act="addImg" title="加圖片（也可以拖進來或貼上）">'+icon('image', 24)+'</button></div>'
+    + '<div class="sheet">'+FIELDS.map((g, gi)=>g.map(([k, name], i)=>
+        '<label class="fld'+(gi && !i ? ' sep' : '')+'" style="--c:var(--g'+gi+')"><span>'+name+'</span><textarea rows="1" data-k="f.'+k+'">'+'\n'+esc(c.f[k])+'</textarea></label>').join('')).join('')+'</div>';
+}
+function pageHTML(r){
+  if(r.k === '') return overHTML();
+  if(r.k === 'c') return '<div class="solo"><div class="side" data-scroll="'+esc(r.cid)+'">'+charHTML(Store.get(r.cid), false)+'</div></div>';
+  const rec = Store.get(r.id);
+  if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="split one">'+textHTML(rec)+'</div></div>';
+  return '<div class="work">'+headHTML(rec, true)+'<div class="split" data-mv="'+mv+'">'+textHTML(rec)+'<div class="grab" title="拖曳調整大小，雙擊還原"></div>'
+    + '<div class="side" data-scroll="'+esc(r.cid || 'chars')+'">'+(r.cid ? charHTML(Store.get(r.cid), true)
+      : '<div class="chars">'+charsOf(r.id).map(charCard).join('')+newCard('char', 'newChar', '角色')+'</div>')+'</div></div></div>';
+}
+function renderBar(){
+  const r = route();
+  $('home').classList.toggle('on', r.k !== 's');
+  $('tiles').innerHTML = stories().map(s=>'<button class="tile'+(r.id === s.id ? ' on' : '')+'" data-open="'+esc(s.id)+'" data-into="'+esc(s.id)+'" title="'+esc(s.title)+'">'+(first(s.title) || icon('book', 18))+'</button>').join('');
+}
+let lastKey = null;
+function render(){
+  const r = route(), p = $('page'), key = r.k+(r.id||'');
+  // 重畫前後保留游標和捲動位置
+  const a = p.contains(document.activeElement) ? document.activeElement : null;
+  const keep = a?.dataset.k && {k: a.dataset.k, own: a.dataset.k.startsWith('f.') ? p.dataset.cid : p.dataset.id, s: a.selectionStart, e: a.selectionEnd};
+  const pos = {}; if(key === lastKey) p.querySelectorAll('[data-scroll]').forEach(x=>pos[x.dataset.scroll] = x.scrollTop);
+  p.dataset.id = r.id || ''; p.dataset.cid = r.cid || '';
+  p.innerHTML = pageHTML(r); lastKey = key;
+  renderBar(); fitAll(); fillImgs();
+  if(keep && keep.own === (keep.k.startsWith('f.') ? p.dataset.cid : p.dataset.id)){
+    const el = p.querySelector('[data-k="'+keep.k+'"]');
+    if(el){ el.focus({preventScroll: true}); el.setSelectionRange(keep.s, keep.e); }
+  }
+  p.querySelectorAll('[data-scroll]').forEach(x=>{ if(pos[x.dataset.scroll]) x.scrollTop = pos[x.dataset.scroll]; });
+  const t = r.id ? Store.get(r.id).title : r.cid ? Store.get(r.cid).f.name : '';
+  document.title = t || 'StoryCreator';
+}
+// 角色欄位跟著內容長高（新的瀏覽器用 CSS 就會，舊的用這個）
+const FIT = !CSS.supports('field-sizing', 'content');
+function fit(el){ if(FIT){ el.style.height = 'auto'; el.style.height = el.scrollHeight+'px'; } }
+function fitAll(){ if(FIT) document.querySelectorAll('.fld textarea').forEach(fit); }
+addEventListener('resize', fitAll);
+
+/* ===== 打字：馬上存 ===== */
+let composing = false, late = false;
+addEventListener('compositionstart', ()=>composing = true);
+addEventListener('compositionend', ()=>{ composing = false; if(late){ late = false; setTimeout(render); } });
+$('page').addEventListener('input', e=>{
+  const k = e.target.dataset.k, r = route(), v = e.target.value; if(!k) return;
+  if(k.startsWith('f.')){ Store.setField(r.cid, k.slice(2), v); fit(e.target); return; }
+  Store.update(r.id, {[k]: v});
+  if(k === 'title'){ renderBar(); document.title = v || 'StoryCreator'; }
+  else $('cnt').textContent = count(v);
+});
+
+/* ===== 按鈕 ===== */
+const undos = [];   // 刪除、搬動、刪圖片可以復原；打字的復原用輸入框自己的 Ctrl+Z
+function withUndo(ic, text, fn){ undos.push(fn); toast(icon(ic)+' '+esc(text), true); }
+function undo(){ const f = undos.pop(); if(!f) return; f(); $('toast').hidden = true; }
+function removeRec(id){
+  const r = Store.get(id), h = location.hash;
+  if(!r) return;
+  const empty = isEmpty(r), back = r.type === 'char' && storyOf(r) ? '#s/'+r.story : '';
+  Store.remove(id);
+  if(!empty) withUndo('trash', r.type === 'char' ? r.f.name||'' : r.title || r.text.slice(0, 12), ()=>{ Store.revive(r); go(h); });
+  if(shown.id === id || shown.cid === id) go(back); else render();
+}
+function moveChar(cid, sid){
+  const c = Store.get(cid), old = c && storyOf(c);
+  if(!c || old === sid) return;
+  const wasOpen = curChar() === cid;
+  Store.update(cid, {story: sid});
+  withUndo('book', (c.f.name||'')+' → '+(sid ? Store.get(sid).title || '…' : '—'), ()=>{ Store.update(cid, {story: old}); if(curChar() === cid || wasOpen) go(hashOf(Store.get(cid))); else render(); });
+  if(wasOpen) go(hashOf(c)); else render();
+}
+function save(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1e4);
+}
+function openNew(type, props, focus){
+  const r = Store.create(type, props);
+  go(hashOf(r));
+  setTimeout(()=>document.querySelector('[data-k="'+focus+'"]')?.focus(), 30);
+}
+const ACT = {
+  home: ()=>go(''),
+  chars: ()=>go('#s/'+route().id),
+  newStory: ()=>openNew('story', {}, 'title'),
+  newIdea: ()=>openNew('idea', {}, 'text'),
+  newChar: ()=>openNew('char', {story: route().k === 's' ? route().id : null}, 'f.name'),
+  del: ()=>removeRec(route().id),
+  delChar: ()=>removeRec(curChar()),
+  addImg: ()=>$('pickImg').click(),
+  txtIn: ()=>$('pickTxt').click(),
+  txtOut: ()=>{ const r = Store.get(route().id); save(new Blob([r.text], {type: 'text/plain;charset=utf-8'}), (r.title.trim() || day(r.at)).replace(/[\\/:*?"<>|]/g, '_')+'.txt'); },
+  mvText: ()=>{ mv = 'text'; render(); },
+  mvChars: ()=>{ mv = 'chars'; if(curChar()) go('#s/'+route().id); else render(); },
+};
+document.addEventListener('click', e=>{
+  const b = e.target.closest('[data-act],[data-open],[data-view]'); if(!b) return;
+  if(b.dataset.act) ACT[b.dataset.act]();
+  else if(b.dataset.open){ const r = Store.get(b.dataset.open); if(r) go(hashOf(r)); }
+  else openView(+b.dataset.view);
+});
+$('page').addEventListener('change', e=>{ if(e.target.matches('[data-move]')) moveChar(curChar(), e.target.value || null); });
+$('home').onclick = ()=>go('');
+
+const picked = (id, fn) => $(id).onchange = async e=>{ const f = [...e.target.files]; e.target.value = ''; if(f.length) await fn(f); };
+picked('pickImg', addImages);
+picked('pickTxt', async ([f])=>{
+  const buf = await f.arrayBuffer(), id = route().id, u8 = new Uint8Array(buf); let t;
+  if((u8[0] === 0xFF && u8[1] === 0xFE)) t = new TextDecoder('utf-16le').decode(buf);
+  else try{ t = new TextDecoder('utf-8', {fatal: true}).decode(buf); }catch(e){ t = new TextDecoder('big5').decode(buf); }   // 舊的記事本檔案是 Big5
+  const r = Store.get(id); if(!r || !t) return;
+  t = t.replace(/\r\n?/g, '\n');
+  const before = r.text, title = r.title;
+  Store.update(id, {text: before.trim() ? before.replace(/\n*$/, '\n\n')+t : t, title: title || f.name.replace(/\.\w+$/, '')});
+  render();
+  withUndo('upload', f.name, ()=>{ Store.update(id, {text: before, title}); render(); });
+});
+
+/* ===== 拖曳：角色卡片 → 故事（側邊欄或總覽的卡片）；圖片檔 → 角色 ===== */
+let dragId = null;
+const clearDrop = ()=> document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
+document.addEventListener('dragstart', e=>{ const c = e.target.closest?.('.char[data-open]'); dragId = c?.dataset.open || null; if(c){ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });
+document.addEventListener('dragend', ()=>{ dragId = null; clearDrop(); });
+function dropAt(e){
+  if(dragId) return e.target.closest?.('[data-into],#home');
+  if([...e.dataTransfer.types].includes('Files')) return curChar() && e.target.closest?.('.side');
+}
+document.addEventListener('dragover', e=>{
+  const t = dropAt(e); clearDrop();
+  if(t){ e.preventDefault(); t.classList.add('drop'); }
+  else if([...e.dataTransfer.types].includes('Files')){ e.preventDefault(); e.dataTransfer.dropEffect = 'none'; }   // 放錯地方時不要讓瀏覽器把檔案打開
+});
+document.addEventListener('drop', e=>{
+  const t = dropAt(e); clearDrop(); if(!t) return;
+  e.preventDefault();
+  if(dragId){ moveChar(dragId, t.dataset.into || null); dragId = null; }
+  else addImages([...e.dataTransfer.files]);
+});
+document.addEventListener('paste', e=>{ const f = [...(e.clipboardData?.files || [])].filter(x=>x.type.startsWith('image/')); if(f.length && curChar()){ e.preventDefault(); addImages(f); } });
+
+/* ===== 左右寬度 ===== */
+const SPLIT_KEY = 'storycreator.split';
+const setSplit = v => document.documentElement.style.setProperty('--sx', v+'%');
+try{ const v = +localStorage.getItem(SPLIT_KEY); if(v) setSplit(v); }catch(e){}
+$('page').addEventListener('pointerdown', e=>{
+  if(!e.target.matches('.grab')) return;
+  const g = e.target, box = g.parentElement.getBoundingClientRect(); let v = 0;
+  g.setPointerCapture(e.pointerId);
+  g.onpointermove = m=>{ v = Math.min(80, Math.max(20, (m.clientX-box.left)/box.width*100)); setSplit(v); fitAll(); };
+  g.onpointerup = ()=>{ g.onpointermove = g.onpointerup = null; if(v) try{ localStorage.setItem(SPLIT_KEY, v); }catch(e){} };
+});
+$('page').addEventListener('dblclick', e=>{ if(e.target.matches('.grab')){ document.documentElement.style.removeProperty('--sx'); try{ localStorage.removeItem(SPLIT_KEY); }catch(e){} fitAll(); } });
+
+/* ===== 看大圖 ===== */
+let vi = 0, vc = null;
+async function openView(i){
+  vc = vc || curChar(); const c = Store.get(vc); if(!c?.imgs.length) return closeView();
+  vi = (i + c.imgs.length) % c.imgs.length;
+  $('vPrev').hidden = $('vNext').hidden = c.imgs.length < 2;
+  $('vStar').classList.toggle('on', vi === 0);
+  $('vImg').removeAttribute('src'); $('view').hidden = false;
+  const id = c.imgs[vi], u = await imgUrl(id);
+  if(u && Store.get(vc)?.imgs[vi] === id) $('vImg').src = u;
+}
+function closeView(){ $('view').hidden = true; vc = null; }
+$('view').onclick = e=>{ if(e.target.id === 'view') closeView(); };
+$('vX').onclick = closeView;
+$('vPrev').onclick = ()=>openView(vi-1);
+$('vNext').onclick = ()=>openView(vi+1);
+$('vStar').onclick = ()=>{ const id = vc, l = [...Store.get(id).imgs]; l.unshift(...l.splice(vi, 1)); Store.update(id, {imgs: l}); render(); openView(0); };
+$('vDel').onclick = ()=>{
+  const id = vc, old = Store.get(id).imgs, gone = old[vi], at = vi;
+  Store.update(id, {imgs: old.filter((x, i)=>i !== at)}); render(); openView(Math.min(at, old.length-2));
+  withUndo('image', '', ()=>{ const c = Store.get(id); if(c){ const l = [...c.imgs]; l.splice(at, 0, gone); Store.update(id, {imgs: l}); } render(); });
+};
+
+/* ===== 鍵盤 ===== */
+addEventListener('keydown', e=>{
+  const typing = e.target.matches?.('input,textarea,select'), ctrl = e.ctrlKey || e.metaKey;
+  if(e.isComposing) return;
+  if(ctrl && e.key.toLowerCase() === 's'){ e.preventDefault(); Store.flush(); if(Sync.hasToken()) Sync.sync(); return; }
+  if(ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey && !typing){ e.preventDefault(); undo(); return; }
+  if(!$('view').hidden){ if(e.key === 'ArrowLeft') openView(vi-1); if(e.key === 'ArrowRight') openView(vi+1); if(e.key === 'Escape') closeView(); return; }
+  if(e.key !== 'Escape') return;
+  if(!$('setPop').hidden) $('setPop').hidden = true;
+  else if(typing) e.target.blur();
+  else { const r = route(); if(r.k === 's' && r.cid) ACT.chars(); else if(r.k) go(''); }
+});
+
+/* ===== 訊息、設定、同步 ===== */
+let toastTimer = null;
+function toast(html, canUndo){
+  $('toast').innerHTML = html+(canUndo ? '<button class="ib" title="復原 (Ctrl+Z)">'+icon('undo')+'</button>' : ''); $('toast').hidden = false;
+  if(canUndo) $('toast').querySelector('button').onclick = undo;
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>$('toast').hidden = true, canUndo ? 8000 : 4500);
+}
+const SYNC_UI = {
+  off:   ['cloudoff', '連上 Google Drive 同步'],
+  login: ['cloudoff', '點一下連線 Google Drive'],
+  busy:  ['cloudup',  '同步中…'],
+  ok:    ['cloudok',  '已同步（點一下立即同步）'],
+  error: ['cloudx',   '同步失敗'],
+};
+function updSync(st, err, dirty){
+  const [ic, txt] = SYNC_UI[st], b = $('syncBtn');
+  b.className = 'ib '+({ok:'ok', error:'err', busy:'busy', login:'login'}[st]||'')+(dirty && st !== 'busy' ? ' dirty' : '');
+  b.innerHTML = icon(ic, 19);
+  b.title = txt+(err ? '：'+err : '')+(dirty && st !== 'busy' ? '｜有修改還沒同步' : '');
+  $('setSync').hidden = $('setDisc').hidden = !Sync.connected;
+}
+const syncNow = ()=> Sync.hasToken() ? Sync.sync() : Sync.connect();
+$('home').innerHTML = icon('home', 19); $('setBtn').innerHTML = icon('sliders', 19);
+$('setSync').innerHTML = icon('cloudup')+'立即同步';
+$('setDisc').innerHTML = icon('unlink')+'中斷 Google Drive 連線';
+$('setExport').innerHTML = icon('download')+'匯出';
+$('setImport').innerHTML = icon('upload')+'匯入';
+for(const [id, ic] of [['vPrev','chevl'],['vNext','chevr'],['vStar','star'],['vDel','trash'],['vX','x']]) $(id).innerHTML = icon(ic, 20);
+$('syncBtn').onclick = syncNow;
+$('setBtn').onclick = ()=>$('setPop').hidden = false;
+$('setPop').onclick = e=>{ if(e.target.id === 'setPop' || e.target.closest('button')) $('setPop').hidden = true; };
+$('setSync').onclick = syncNow;
+$('setDisc').onclick = ()=>Sync.disconnect();
+$('setExport').onclick = async ()=>save(await Store.exportAll(), 'storycreator-'+day(Date.now()).replace(/\//g, '-')+'.json');
+$('setImport').onclick = ()=>$('pickJson').click();
+picked('pickJson', async ([f])=>{ try{ toast(icon('upload')+' '+await Store.importAll(await f.text())); }catch(e){ toast(icon('upload')+' '+esc(e instanceof SyntaxError ? '檔案讀不懂' : e.message)); } });
+
+/* ===== 開始 ===== */
+Store.hooks.changed = ()=>Sync.changed();
+Store.hooks.external = ()=>{ if(composing) late = true; else render(); };   // 別台裝置／別的分頁改了；正在選字就等選完
+Store.hooks.error = e=>toast('存檔失敗：'+esc(e?.message || e));
+Store.open().then(()=>{
+  shown = route(); if(shown.cid) mv = 'chars';
+  render();
+  Sync.init({onStatus: updSync, toast: m=>toast(icon('cloudup')+' '+esc(m)), onImg: id=>{ urls.delete(id); fillImgs(); }}).catch(e=>updSync('error', e.message));
+}).catch(e=>{ $('page').textContent = '這個瀏覽器不能存資料：'+(e?.message || e); });
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
