@@ -1,3 +1,14 @@
-.claude/
-*.local.*
-storycreator-*.json
+# repo 是公開的：預設全部不收，只收下面列出的程式檔。匯出的資料、故事文字檔、圖片放進來也不會被 commit
+/*
+!/.gitignore
+!/index.html
+!/store.js
+!/sync.js
+!/sw.js
+!/manifest.webmanifest
+!/icons/
+/icons/*
+!/icons/icon-192.png
+!/icons/icon-512.png
+!/icons/icon-maskable-512.png
+!/icons/apple-touch-icon.png

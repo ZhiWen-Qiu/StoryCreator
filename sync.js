@@ -12,8 +12,8 @@ const META_KEY = 'storycreator.sync';
 const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
 const PULL_MS = 60*1000, PUSH_DELAY = 3000, IMG_KEEP = 30*864e5, BIG = 4*1024*1024;
 // 打開 App 時自動連線（整頁跳到 Google 再跳回來）。要先在 Google Cloud Console 的這個用戶端 ID
-// 加上「已授權的重新導向 URI」https://zhiwen-qiu.github.io/StoryCreator/ ，不然會卡在 Google 的錯誤頁 → 加好後改成 true
-const AUTO_REDIRECT = false;
+// 加上「已授權的重新導向 URI」https://zhiwen-qiu.github.io/StoryCreator/ ，不然會卡在 Google 的錯誤頁
+const AUTO_REDIRECT = true;
 
 let meta = {};                   // 這台裝置的連線狀態：connected、hint
 try{ meta = JSON.parse(localStorage.getItem(META_KEY)) || {}; }catch(e){}
