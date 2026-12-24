@@ -3,6 +3,7 @@
    - 文字全部在 storycreator.json；每張圖片各自一個檔 story-img-<id>
    - 和 Schedule 用同一個 Google 用戶端 ID，所以隱藏資料夾也是同一個 → 這裡只碰上面這兩種檔名
    - 權杖只放在記憶體，大約 1 小時過期；過期或重新開啟後點一下畫面重新連線
+   - 檔案裡的 v：資料格式的版本。舊網頁看到比自己新的 v 就不同步，才不會把不認識的欄位洗掉（2 = 靈感可以放圖片）
    - 合併規則在 store.js 的 merge() */
 (function(){
 const CLIENT_ID = '1057163427862-eggopprdrjhfisnkpdpsqjh5i60ju4kb.apps.googleusercontent.com';
@@ -158,7 +159,7 @@ async function syncOnce(){
       const r = await api(API+'/files/'+s.fileId+'?alt=media', {cache: 'no-store'});
       let d = null; try{ d = JSON.parse(await r.text()); }catch(e){}
       if(!d || d.app !== 'storycreator' || !Array.isArray(d.recs)) throw new Error('雲端的檔案讀不懂，沒有動它');
-      if(d.v > 1) throw new Error('雲端是新版的資料，請重新整理網頁');
+      if(d.v > 2) throw new Error('雲端是新版的資料，請重新整理網頁');
       const m = Store.merge(d.recs, s.base);
       if(m.copies) hooks.toast('兩台裝置改了同一篇，舊的那份另存成 ⧉');
       await Store.flush();
@@ -180,7 +181,7 @@ async function syncOnce(){
   }
   if(need){
     const base = Store.versions();
-    const body = new Blob([JSON.stringify({app: 'storycreator', v: 1, recs: Store.snapshot()})], {type: 'application/json'});
+    const body = new Blob([JSON.stringify({app: 'storycreator', v: 2, recs: Store.snapshot()})], {type: 'application/json'});
     if(s.fileId){
       s.md5 = (await (await api(UP+'/files/'+s.fileId+'?uploadType=media&fields=md5Checksum', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body})).json()).md5Checksum;
     } else {

@@ -2,7 +2,7 @@
    全部存在瀏覽器的 IndexedDB（和 Schedule 同一個網域，localStorage 只有 5MB 又是共用的，所以不放那裡）
    - recs：故事／角色／靈感，一筆一筆存。每筆有 u = 最後修改時間；刪掉的留一個空殼 {id, type, u, del:1}，別台裝置才知道要刪
        story {id, type, at, u, title, text}
-       idea  {id, type, at, u, title, text}
+       idea  {id, type, at, u, title, text, imgs: [圖片 id]}
        char  {id, type, at, u, story: 故事 id 或 null, f: {欄位: 文字}, imgs: [圖片 id]}
    - imgs：圖片檔 {id, blob, at}
    - kv：同步狀態 */
@@ -29,8 +29,8 @@ function norm(r){
   if(r.type === 'char'){
     o.story = typeof r.story === 'string' ? r.story : null;
     o.f = {}; for(const k in r.f || {}) if(r.f[k]) o.f[k] = s(r.f[k]);
-    o.imgs = Array.isArray(r.imgs) ? r.imgs.filter(x=>typeof x === 'string') : [];
   } else { o.title = s(r.title); o.text = s(r.text); }
+  if(r.type !== 'story') o.imgs = Array.isArray(r.imgs) ? r.imgs.filter(x=>typeof x === 'string') : [];
   return o;
 }
 const content = r => { const {u, at, ...x} = r; return JSON.stringify(x); };
@@ -131,8 +131,8 @@ async function addImg(blob, id){
 }
 const getImg = async id => (await wrap(os('imgs').get(id)))?.blob || null;
 const imgKeys = async ()=> new Set(await wrap(os('imgs').getAllKeys()));
-const usedImgs = ()=> new Set(all('char').flatMap(c=>c.imgs));
-async function cleanImgs(){      // 打開時清掉沒有角色在用的圖（留一天，避免清到剛加的）
+const usedImgs = ()=> new Set([...all('char'), ...all('idea')].flatMap(r=>r.imgs));
+async function cleanImgs(){      // 打開時清掉沒有人在用的圖（留一天，避免清到剛加的）
   const used = usedImgs(), old = [];
   for(const id of await imgKeys()) if(!used.has(id)) old.push(id);
   for(const id of old){ const x = await wrap(os('imgs').get(id)); if(x && Date.now() - x.at > DAY) await wrap(os('imgs', 'readwrite').delete(id)); }

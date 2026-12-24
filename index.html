@@ -112,6 +112,17 @@ img:not([src]){visibility:hidden}
 .imgs .th{width:104px;height:104px;padding:0;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--panel2)}
 .imgs .th img{width:100%;height:100%;object-fit:cover}
 .imgs .add{border-style:dashed;background:none}
+.att{flex:none;max-height:38%;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.att .imgs{margin:0}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links:empty{display:none}
+.links a{display:inline-flex;align-items:center;gap:5px;max-width:260px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--accent);font-size:12px;text-decoration:none}
+.links a:hover{border-color:var(--accent)}
+.links a svg{flex:none}
+.links a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .cover{width:100%;height:110px;border-radius:6px;overflow:hidden;background:var(--panel2)}
+.card .cover img{width:100%;height:100%;object-fit:cover;display:block}
+.card .foot svg{margin:0 3px 0 10px}
 .sheet{border:1px solid var(--line2);border-radius:8px;overflow:hidden}
 .fld{display:grid;grid-template-columns:7.6em minmax(0,1fr);border-top:1px solid var(--line)}
 .fld:first-child{border-top:none}
@@ -156,6 +167,7 @@ img:not([src]){visibility:hidden}
   .mobtabs{display:inline-flex}
   .mobtabs .ib.on{color:var(--accent);background:var(--panel2)}
   .ib{padding:8px}
+  .att .th{width:72px;height:72px}
   .fld{grid-template-columns:5.6em minmax(0,1fr)}
   #toast{bottom:calc(68px + env(safe-area-inset-bottom));width:max-content}
 }
@@ -178,7 +190,7 @@ img:not([src]){visibility:hidden}
 </div></div>
 <div id="view" hidden><img id="vImg" alt="">
   <button class="ib" id="vPrev" title="上一張 (←)"></button><button class="ib" id="vNext" title="下一張 (→)"></button>
-  <button class="ib" id="vStar" title="當作大頭照"></button><button class="ib del" id="vDel" title="刪除圖片"></button><button class="ib" id="vX" title="關閉 (Esc)"></button></div>
+  <button class="ib" id="vStar" title="放到第一張"></button><button class="ib del" id="vDel" title="刪除圖片"></button><button class="ib" id="vX" title="關閉 (Esc)"></button></div>
 <input type="file" id="pickImg" accept="image/*" multiple hidden>
 <input type="file" id="pickTxt" accept=".txt,.md,text/plain" hidden>
 <input type="file" id="pickJson" accept=".json,application/json" hidden>
@@ -213,6 +225,7 @@ const ICONS = {
   cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
 };
 const icon = (n, sz) => '<svg viewBox="0 0 24 24" width="'+(sz||17)+'" height="'+(sz||17)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>';
@@ -225,7 +238,7 @@ const stories = ()=> Store.all('story').sort(byAt);
 const storyOf = c => c.story && Store.get(c.story) ? c.story : null;   // 故事被刪掉的角色 = 沒歸類
 const charsOf = sid => Store.all('char').filter(c=>storyOf(c) === sid).sort(byAt);
 const isEmpty = r => r.type === 'char' ? !Object.keys(r.f).length && !r.imgs.length
-  : !r.title.trim() && !r.text.trim() && !(r.type === 'story' && charsOf(r.id).length);
+  : !r.title.trim() && !r.text.trim() && !r.imgs?.length && !(r.type === 'story' && charsOf(r.id).length);
 const day = t => { const d = new Date(t); return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate(); };
 const count = s => s.replace(/\s/g, '').length || '';
 
@@ -252,7 +265,7 @@ async function shrink(file){
   return out && out.size < file.size ? out : file;
 }
 async function addImages(files){
-  const id = curChar(); let bad = 0;
+  const id = curPics(); let bad = 0;
   if(!id) return;
   for(const f of files){
     if(!f.type.startsWith('image/')) continue;
@@ -276,6 +289,7 @@ function route(){
 }
 const hashOf = r => r.type === 'story' ? '#s/'+r.id : r.type === 'idea' ? '#i/'+r.id : storyOf(r) ? '#s/'+r.story+'/'+r.id : '#c/'+r.id;
 const curChar = ()=> route().cid;
+const curPics = ()=> { const r = route(); return r.cid || (r.k === 'i' ? r.id : null); };   // 現在可以放圖片的那一筆：角色或靈感
 const go = h => { if(location.hash === h || (!h && !location.hash)) render(); else location.hash = h; };
 let shown = {k:''}, mv = 'text';
 addEventListener('hashchange', ()=>{
@@ -305,7 +319,7 @@ function overHTML(){
           + '<span class="foot">'+cs.slice(0,6).map(avatar).join('')+(cs.length > 6 ? '&nbsp;+'+(cs.length-6) : '')+'</span></button>';
       }).join('') || newCard('card', 'newStory', '故事')) + '</div>'
     + sec('bulb', '靈感', ideas.length, 'newIdea') + '<div class="cards">' + (ideas.map(i=>
-        '<button class="card" data-open="'+esc(i.id)+'">'+(i.title ? '<span class="t">'+esc(i.title)+'</span>' : '')+'<span class="p">'+esc(i.text.slice(0,300))+'</span><span class="foot">'+day(i.at)+'</span></button>'
+        '<button class="card" data-open="'+esc(i.id)+'">'+(i.imgs[0] ? '<span class="cover">'+img(i.imgs[0])+'</span>' : '')+(i.title ? '<span class="t">'+esc(i.title)+'</span>' : '')+'<span class="p">'+esc(i.text.slice(0,300))+'</span><span class="foot">'+day(i.at)+(i.imgs.length > 1 ? icon('image', 12)+i.imgs.length : '')+(linksOf(i.text).length ? icon('link', 12)+linksOf(i.text).length : '')+'</span></button>'
       ).join('') || newCard('card', 'newIdea', '靈感')) + '</div>'
     + sec('user', '還沒歸類的角色', loose.length, 'newChar') + '<div class="chars">' + (loose.map(charCard).join('') || newCard('char', 'newChar', '角色')) + '</div>'
     + '</div></div>';
@@ -317,13 +331,25 @@ function headHTML(r, tabs){
     + btn('txtIn', 'upload', '讀入文字檔（接在後面）') + btn('txtOut', 'download', '存成文字檔') + btn('del', 'trash', '刪除', 'del') + '</div>';
 }
 const textHTML = r => '<textarea class="text" data-k="text" data-scroll="text" placeholder="…" spellcheck="false">'+'\n'+esc(r.text)+'</textarea>';
+const imgsHTML = r => '<div class="imgs">'+r.imgs.map((id, i)=>'<button class="th" data-view="'+i+'">'+img(id)+'</button>').join('')
+  + '<button class="th add" data-act="addImg" title="加圖片（也可以拖進來或貼上）">'+icon('image', 24)+'</button></div>';
+// 文字裡的網址：自動列成可以點的按鈕。名字用同一行的其他文字，沒有的話用網站名稱
+function linksOf(text){
+  const out = [];
+  for(const line of text.split('\n')) for(const m of line.matchAll(/https?:\/\/[^\s<>"'，。、；！？「」『』【】（）]+/g)){
+    const url = m[0].replace(/[.,;:!?)\]]+$/, ''); let host;
+    try{ host = new URL(url).hostname.replace(/^(www|m)\./, ''); }catch(e){ continue; }
+    out.push({url, name: line.replace(/https?:\/\/\S+/g, '').replace(/^[\s・●○\-]+|[\s：:]+$/g, '') || host});
+  }
+  return out;
+}
+const linksHTML = text => linksOf(text).map(l=>'<a href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(l.url)+'">'+icon('link', 13)+'<span>'+esc(l.name)+'</span></a>').join('');
 function charHTML(c, inStory){
   return '<div class="chead">'+btn(inStory ? 'chars' : 'home', 'back', (inStory ? '所有角色' : '總覽')+' (Esc)')
     + '<span class="spacer"></span><label title="屬於哪個故事">'+icon('book')+'<select data-move><option value="">—</option>'
     + stories().map(s=>'<option value="'+esc(s.id)+'"'+(storyOf(c) === s.id ? ' selected' : '')+'>'+(esc(s.title)||'…')+'</option>').join('')+'</select></label>'
     + btn('delChar', 'trash', '刪除角色', 'del')+'</div>'
-    + '<div class="imgs">'+c.imgs.map((id, i)=>'<button class="th" data-view="'+i+'">'+img(id)+'</button>').join('')
-    + '<button class="th add" data-act="addImg" title="加圖片（也可以拖進來或貼上）">'+icon('image', 24)+'</button></div>'
+    + imgsHTML(c)
     + '<div class="sheet">'+FIELDS.map((g, gi)=>g.map(([k, name], i)=>
         '<label class="fld'+(gi && !i ? ' sep' : '')+'" style="--c:var(--g'+gi+')"><span>'+name+'</span><textarea rows="1" data-k="f.'+k+'">'+'\n'+esc(c.f[k])+'</textarea></label>').join('')).join('')+'</div>';
 }
@@ -331,7 +357,7 @@ function pageHTML(r){
   if(r.k === '') return overHTML();
   if(r.k === 'c') return '<div class="solo"><div class="side" data-scroll="'+esc(r.cid)+'">'+charHTML(Store.get(r.cid), false)+'</div></div>';
   const rec = Store.get(r.id);
-  if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="split one">'+textHTML(rec)+'</div></div>';
+  if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="att">'+imgsHTML(rec)+'<div class="links" id="links">'+linksHTML(rec.text)+'</div></div><div class="split one">'+textHTML(rec)+'</div></div>';
   return '<div class="work">'+headHTML(rec, true)+'<div class="split" data-mv="'+mv+'">'+textHTML(rec)+'<div class="grab" title="拖曳調整大小，雙擊還原"></div>'
     + '<div class="side" data-scroll="'+esc(r.cid || 'chars')+'">'+(r.cid ? charHTML(Store.get(r.cid), true)
       : '<div class="chars">'+charsOf(r.id).map(charCard).join('')+newCard('char', 'newChar', '角色')+'</div>')+'</div></div></div>';
@@ -374,7 +400,7 @@ $('page').addEventListener('input', e=>{
   if(k.startsWith('f.')){ Store.setField(r.cid, k.slice(2), v); fit(e.target); return; }
   Store.update(r.id, {[k]: v});
   if(k === 'title'){ renderBar(); document.title = v || 'StoryCreator'; }
-  else $('cnt').textContent = count(v);
+  else { $('cnt').textContent = count(v); if($('links')) $('links').innerHTML = linksHTML(v); }
 });
 
 /* ===== 按鈕 ===== */
@@ -443,14 +469,14 @@ picked('pickTxt', async ([f])=>{
   withUndo('upload', f.name, ()=>{ Store.update(id, {text: before, title}); render(); });
 });
 
-/* ===== 拖曳：角色卡片 → 故事（側邊欄或總覽的卡片）；圖片檔 → 角色 ===== */
+/* ===== 拖曳：角色卡片 → 故事（側邊欄或總覽的卡片）；圖片檔 → 角色、靈感 ===== */
 let dragId = null;
 const clearDrop = ()=> document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
 document.addEventListener('dragstart', e=>{ const c = e.target.closest?.('.char[data-open]'); dragId = c?.dataset.open || null; if(c){ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });
 document.addEventListener('dragend', ()=>{ dragId = null; clearDrop(); });
 function dropAt(e){
   if(dragId) return e.target.closest?.('[data-into],#home');
-  if([...e.dataTransfer.types].includes('Files')) return curChar() && e.target.closest?.('.side');
+  if([...e.dataTransfer.types].includes('Files')) return curPics() && e.target.closest?.(curChar() ? '.side' : '.work');
 }
 document.addEventListener('dragover', e=>{
   const t = dropAt(e); clearDrop();
@@ -463,7 +489,7 @@ document.addEventListener('drop', e=>{
   if(dragId){ moveChar(dragId, t.dataset.into || null); dragId = null; }
   else addImages([...e.dataTransfer.files]);
 });
-document.addEventListener('paste', e=>{ const f = [...(e.clipboardData?.files || [])].filter(x=>x.type.startsWith('image/')); if(f.length && curChar()){ e.preventDefault(); addImages(f); } });
+document.addEventListener('paste', e=>{ const f = [...(e.clipboardData?.files || [])].filter(x=>x.type.startsWith('image/')); if(f.length && curPics() && !e.clipboardData.getData('text/plain')){ e.preventDefault(); addImages(f); } });
 
 /* ===== 左右寬度 ===== */
 const SPLIT_KEY = 'storycreator.split';
@@ -481,7 +507,7 @@ $('page').addEventListener('dblclick', e=>{ if(e.target.matches('.grab')){ docum
 /* ===== 看大圖 ===== */
 let vi = 0, vc = null;
 async function openView(i){
-  vc = vc || curChar(); const c = Store.get(vc); if(!c?.imgs.length) return closeView();
+  vc = vc || curPics(); const c = Store.get(vc); if(!c?.imgs.length) return closeView();
   vi = (i + c.imgs.length) % c.imgs.length;
   $('vPrev').hidden = $('vNext').hidden = c.imgs.length < 2;
   $('vStar').classList.toggle('on', vi === 0);
