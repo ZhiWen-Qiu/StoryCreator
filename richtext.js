@@ -6,7 +6,8 @@
    畫面上一行是一個 .ln：縮排和編號不在文字裡，記在 data-p（存檔用的寫法），用 CSS 畫出來，所以游標不會跑進編號
    網址是一整塊（.lk，data-raw = 存檔用的寫法），點一下打開，點筆可以改
    位置一律用「存檔文字的第幾個字」來算；復原自己記（會重畫，瀏覽器內建的會亂掉）
-   用法：const rt = RichText(元素, {icon, change(文字)}); rt.set(文字); rt.value; rt.indent(1 或 -1)；rt.heading() */
+   樣式、圖示、工具列、讀檔存檔都在這裡，頁面只要提供顏色變數和 .ib 按鈕樣式
+   用法：const rt = RichText({change(文字), file: ()=>存檔的檔名, onFile(檔名, 原本的文字)}); 把 rt.box 放進頁面; rt.set(文字); rt.value */
 (function(){
 const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()<>"]+)\)|https?:\/\/[^\s<>"'，。、；！？「」『』【】（）]+/g;
 const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,10 +66,78 @@ const shift = (l, dir) => {                                  // 往內／往外�
   l.d = d;
 };
 
-window.RichText = function(el, {icon, change}){
+/* ---- 樣式放在最前面，頁面自己的 CSS 蓋得過去 ---- */
+const css = document.createElement('style');
+css.textContent = `
+.rtbox{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;min-height:0}
+.rtbar{display:flex;gap:4px;position:sticky;top:0;z-index:1;background:var(--bg)}
+.rtbar span{flex:1}
+.rt{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;font-size:15px;line-height:1.8;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.rt:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.rt.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
+.ln{position:relative;padding-left:calc(var(--d)*1.8rem)}
+.ln[data-m]{padding-left:calc((var(--d) + 1)*1.8rem)}
+.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.8rem + .2rem);color:var(--muted);white-space:nowrap}
+.ln[data-h]{font-weight:700;line-height:1.5}
+.ln[data-h="1"]{font-size:1.6em}
+.ln[data-h="2"]{font-size:1.25em}
+.ln[data-h]:not(:first-child){margin-top:.35em}
+.lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
+.lk:hover{text-decoration-color:currentColor}
+.lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
+.lk i:hover{color:var(--text);opacity:1}
+.lk svg{vertical-align:-1px;pointer-events:none}
+.lkpop{position:fixed;z-index:56;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.lkpop[hidden]{display:none}
+.lkpop div{display:flex;gap:4px}
+.lkpop input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px}`;
+document.head.prepend(css);
+const ICONS = {
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  unlink: '<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
+  heading: '<path d="M6 5v14M18 5v14M6 12h12"/>',
+  outdent: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
+  indent: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
+  upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>', download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+};
+const icon = (n, sz) => '<svg viewBox="0 0 24 24" width="'+(sz||17)+'" height="'+(sz||17)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>';
+
+async function readText(f){
+  const buf = await f.arrayBuffer(), u8 = new Uint8Array(buf); let t;
+  if(u8[0] === 0xFF && u8[1] === 0xFE) t = new TextDecoder('utf-16le').decode(buf);
+  else try{ t = new TextDecoder('utf-8', {fatal: true}).decode(buf); }catch(e){ t = new TextDecoder('big5').decode(buf); }   // 舊的記事本檔案是 Big5
+  return t.replace(/\r\n?/g, '\n').trimEnd();
+}
+function saveText(name, t){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([t], {type: 'text/plain;charset=utf-8'}));
+  a.download = name.replace(/[\\/:*?"<>|]/g, '_')+'.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1e4);
+}
+
+window.RichText = function({change, file, onFile}){
+  const box = document.createElement('div'), bar = document.createElement('div'), el = document.createElement('div');
+  box.className = 'rtbox'; bar.className = 'rtbar'; box.append(bar, el);
   let cur = '', past = [], next = [], last = 0, composing = false, mute = false, lk = null;
   el.classList.add('rt'); el.contentEditable = 'true'; el.spellcheck = false;
   el.setAttribute('role', 'textbox'); el.setAttribute('aria-multiline', 'true');
+
+  /* ---- 工具列 ---- */
+  const pick = document.createElement('input'); pick.type = 'file'; pick.accept = '.txt,.md,text/plain';
+  pick.onchange = async ()=>{                                // 接在後面
+    const f = pick.files[0]; pick.value = ''; const t = f && await readText(f); if(!t) return;
+    const was = cur, old = was.trimEnd();
+    remember(true); commit(old ? old+'\n\n'+t : t, 0, 0, false); onFile?.(f.name, was);
+  };
+  for(const [ic, tip, fn] of [
+    ['heading', '標題：大 → 中 → 一般（也可以在行首打 # 或 ##）', ()=>heading()],
+    ['outdent', '往外一層 (Shift+Tab)', ()=>indent(-1)], ['indent', '往內一層 (Tab)', ()=>indent(1)], null,
+    ['upload', '讀入文字檔（接在後面）', ()=>pick.click()], ['download', '存成文字檔', ()=>saveText(file(), cur)],
+  ].map(x=>x || [])){
+    const b = bar.appendChild(document.createElement(ic ? 'button' : 'span')); if(!ic) continue;
+    b.type = 'button'; b.className = 'ib'; b.title = tip; b.dataset.rt = ic; b.innerHTML = icon(ic); b.onclick = fn;
+    b.onpointerdown = b.onmousedown = e=>e.preventDefault();   // 按按鈕時游標留在原地
+  }
 
   /* ---- 文字 ↔ 畫面 ---- */
   const text = ()=>all(el);
@@ -122,7 +191,7 @@ window.RichText = function(el, {icon, change}){
     el.classList.toggle('none', !t);
   }
   function store(t){ el.classList.toggle('none', !t); if(t !== cur){ cur = t; change(t); } }
-  function remember(force){ const now = Date.now(); if(force || now-last > 700 || !past.length){ past.push(cur); if(past.length > 200) past.shift(); } last = force ? 0 : now; next = []; }
+  function remember(force){ const now = Date.now(); if(force || now-last > 700 || !past.length){ past.push(cur); while(past.length > 20 && past.length*cur.length > 4e6 || past.length > 200) past.shift(); } last = force ? 0 : now; next = []; }
 
   // 打字後：存檔；剛打完的網址變成一塊（游標還貼著它就先等等，可能還沒打完）
   function input(done){
@@ -187,10 +256,12 @@ window.RichText = function(el, {icon, change}){
   function reveal(){
     const s = getSelection(); if(!s.rangeCount) return;
     let r = s.getRangeAt(0).getClientRects()[0];
-    if(!r){ let n = s.anchorNode; while(n && n.parentNode !== el) n = n.parentNode; r = n?.getBoundingClientRect?.(); }
+    if(!r?.height){ let n = s.anchorNode; while(n && n.parentNode !== el) n = n.parentNode; r = n?.getBoundingClientRect?.(); }
     if(!r) return;
-    const box = el.getBoundingClientRect();
-    if(r.bottom > box.bottom-10) el.scrollTop += r.bottom-box.bottom+30; else if(r.top < box.top+10) el.scrollTop -= box.top-r.top+30;
+    let p = el; while(p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;   // 手機是整頁在捲
+    if(!p) return;
+    const b = p.getBoundingClientRect(), top = Math.max(b.top, p === el ? 0 : bar.getBoundingClientRect().bottom), end = Math.min(b.bottom, window.visualViewport?.height ?? innerHeight);
+    if(r.bottom > end-10) p.scrollTop += r.bottom-end+30; else if(r.top < top+10) p.scrollTop -= top-r.top+30;
   }
   function hist(from, to){
     if(!from.length) return;
@@ -260,7 +331,7 @@ window.RichText = function(el, {icon, change}){
 
   /* ---- 筆：改顯示的文字和網址 ---- */
   const pop = document.createElement('div'); pop.className = 'lkpop'; pop.hidden = true;
-  pop.innerHTML = '<div><input title="顯示的文字"><button class="ib" title="打開">'+icon('link', 16)+'</button></div><div><input type="url" placeholder="https://" title="網址"><button class="ib" title="刪除網址，留下文字">'+icon('unlink', 16)+'</button></div>';
+  pop.innerHTML = '<div><input title="顯示的文字"><button class="ib" title="打開">'+icon('open', 16)+'</button></div><div><input type="url" placeholder="https://" title="網址"><button class="ib" title="刪除網址，留下文字">'+icon('unlink', 16)+'</button></div>';
   document.body.appendChild(pop);
   const [name, url] = pop.querySelectorAll('input'), [bOpen, bDel] = pop.querySelectorAll('button');
   function openPop(a){
@@ -300,7 +371,7 @@ window.RichText = function(el, {icon, change}){
       const focus = document.activeElement === el, [a, b] = focus ? sel() : [0, 0];
       cur = t; draw(t); if(focus) select(Math.min(a, t.length), Math.min(b, t.length));
     },
-    sel, select, indent, heading, close: closePop, get open(){ return !!lk; },
+    box, el, sel, select,
     // 整頁重畫、會把編輯區拿下來再放回去時用：拿下來會觸發「離開」，不要讓它把舊內容存回去
     hold(on){ mute = on; if(on) closePop(); },
   };

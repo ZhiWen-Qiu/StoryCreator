@@ -94,7 +94,7 @@ img:not([src]){visibility:hidden}
 .cnt{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;padding:0 6px}
 .split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,var(--sx,58%)) 12px minmax(0,1fr)}
 .split.one{grid-template-columns:minmax(0,1fr)}
-.text{width:100%;height:100%;resize:none;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px max(20px,calc(50% - 380px));font-size:16px;line-height:1.9}
+#ed{padding:18px max(20px,calc(50% - 380px));font-size:16px;line-height:1.9}
 .grab{position:relative;cursor:col-resize;touch-action:none}
 .grab::after{content:"";position:absolute;left:5px;top:50%;width:2px;height:40px;transform:translateY(-50%);border-radius:3px;background:var(--line2);opacity:.5}
 .grab:hover::after{height:100%;opacity:1;background:var(--accent)}
@@ -114,23 +114,6 @@ img:not([src]){visibility:hidden}
 .imgs .add{border-style:dashed;background:none}
 .att{flex:none;max-height:38%;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .att .imgs{margin:0}
-.ed{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
-.ed.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
-.ln{position:relative;padding-left:calc(var(--d)*1.8rem)}
-.ln[data-m]{padding-left:calc((var(--d) + 1)*1.8rem)}
-.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.8rem + .2rem);color:var(--muted);white-space:nowrap}
-.ln[data-h]{font-weight:700;line-height:1.5}
-.ln[data-h="1"]{font-size:1.6em}
-.ln[data-h="2"]{font-size:1.25em}
-.ln[data-h]:not(:first-child){margin-top:.35em}
-.lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
-.lk:hover{text-decoration-color:currentColor}
-.lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
-.lk i:hover{color:var(--text);opacity:1}
-.lk svg{vertical-align:-1px;pointer-events:none}
-.lkpop{position:fixed;z-index:30;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.lkpop div{display:flex;gap:4px}
-.lkpop input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 .card .cover{width:100%;height:110px;border-radius:6px;overflow:hidden;background:var(--panel2)}
 .card .cover img{width:100%;height:100%;object-fit:cover;display:block}
 .card .foot svg{margin:0 3px 0 10px}
@@ -170,11 +153,11 @@ img:not([src]){visibility:hidden}
   .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
   .chars{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
   .work,.solo{padding:6px 8px 8px}
-  .text{padding:12px 14px}
+  #ed{padding:12px 14px}
   .side{padding:10px}
   .split{grid-template-columns:minmax(0,1fr)}
   .grab{display:none}
-  .split[data-mv=text] .side,.split[data-mv=chars] .text{display:none}
+  .split[data-mv=text] .side,.split[data-mv=chars] .rtbox{display:none}
   .mobtabs{display:inline-flex}
   .mobtabs .ib.on{color:var(--accent);background:var(--panel2)}
   .ib{padding:8px}
@@ -203,7 +186,6 @@ img:not([src]){visibility:hidden}
   <button class="ib" id="vPrev" title="上一張 (←)"></button><button class="ib" id="vNext" title="下一張 (→)"></button>
   <button class="ib" id="vStar" title="放到第一張"></button><button class="ib del" id="vDel" title="刪除圖片"></button><button class="ib" id="vX" title="關閉 (Esc)"></button></div>
 <input type="file" id="pickImg" accept="image/*" multiple hidden>
-<input type="file" id="pickTxt" accept=".txt,.md,text/plain" hidden>
 <input type="file" id="pickJson" accept=".json,application/json" hidden>
 <script src="store.js"></script>
 <script src="sync.js"></script>
@@ -228,7 +210,6 @@ const ICONS = {
   image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 3 3-2.5 5 4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
   back:'<path d="M19 12H5M11 6l-6 6 6 6"/>', chevl:'<path d="m15 6-6 6 6 6"/>', chevr:'<path d="m9 6 6 6-6 6"/>',
-  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>', open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   star:'<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
@@ -239,9 +220,6 @@ const ICONS = {
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
-  indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
-  heading:'<path d="M6 5v14M18 5v14M6 12h12"/>',
-  outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
 };
 const icon = (n, sz) => '<svg viewBox="0 0 24 24" width="'+(sz||17)+'" height="'+(sz||17)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>';
@@ -331,11 +309,11 @@ function overHTML(){
   return '<div class="over" data-scroll="over"><div>'
     + sec('book', '故事', ss.length, 'newStory') + '<div class="cards">' + (ss.map(s=>{
         const cs = charsOf(s.id);
-        return '<button class="card" data-open="'+esc(s.id)+'" data-into="'+esc(s.id)+'"><span class="t">'+(esc(s.title)||'—')+'</span><span class="p">'+esc(s.text.slice(0,200))+'</span>'
+        return '<button class="card" data-open="'+esc(s.id)+'" data-into="'+esc(s.id)+'"><span class="t">'+(esc(s.title)||'—')+'</span><span class="p">'+esc(plain(s.text.slice(0,400)).slice(0,200))+'</span>'
           + '<span class="foot">'+cs.slice(0,6).map(avatar).join('')+(cs.length > 6 ? '&nbsp;+'+(cs.length-6) : '')+'</span></button>';
       }).join('') || newCard('card', 'newStory', '故事')) + '</div>'
     + sec('bulb', '靈感', ideas.length, 'newIdea') + '<div class="cards">' + (ideas.map(i=>
-        '<button class="card" data-open="'+esc(i.id)+'">'+(i.imgs[0] ? '<span class="cover">'+img(i.imgs[0])+'</span>' : '')+(i.title ? '<span class="t">'+esc(i.title)+'</span>' : '')+'<span class="p">'+esc(plain(i.text).slice(0,300))+'</span><span class="foot">'+day(i.at)+(i.imgs.length > 1 ? icon('image', 12)+i.imgs.length : '')+(tokens(i.text).length ? icon('link', 12)+tokens(i.text).length : '')+'</span></button>'
+        '<button class="card" data-open="'+esc(i.id)+'">'+(i.imgs[0] ? '<span class="cover">'+img(i.imgs[0])+'</span>' : '')+(i.title ? '<span class="t">'+esc(i.title)+'</span>' : '')+'<span class="p">'+esc(plain(i.text.slice(0,2000)).slice(0,300))+'</span><span class="foot">'+day(i.at)+(i.imgs.length > 1 ? icon('image', 12)+i.imgs.length : '')+(tokens(i.text).length ? icon('link', 12)+tokens(i.text).length : '')+'</span></button>'
       ).join('') || newCard('card', 'newIdea', '靈感')) + '</div>'
     + sec('user', '還沒歸類的角色', loose.length, 'newChar') + '<div class="chars">' + (loose.map(charCard).join('') || newCard('char', 'newChar', '角色')) + '</div>'
     + '</div></div>';
@@ -344,17 +322,23 @@ function headHTML(r, tabs){
   return '<div class="head">'+btn('home', 'back', '總覽 (Esc)')
     + '<input class="title" data-k="title" placeholder="標題" value="'+esc(r.title)+'"><span class="cnt" id="cnt" title="字數">'+count(r.text)+'</span>'
     + (tabs ? '<span class="mobtabs"><button class="ib '+(mv==='text'?'on':'')+'" data-act="mvText" title="內容">'+icon('doc')+'</button><button class="ib '+(mv==='chars'?'on':'')+'" data-act="mvChars" title="角色">'+icon('people')+'</button></span>' : '')
-    + (tabs ? '' : btn('head', 'heading', '標題：大 → 中 → 一般（也可以在行首打 # 或 ##）') + btn('ded', 'outdent', '往外一層 (Shift+Tab)') + btn('ind', 'indent', '往內一層 (Tab)'))
-    + btn('txtIn', 'upload', '讀入文字檔（接在後面）') + btn('txtOut', 'download', '存成文字檔') + btn('del', 'trash', '刪除', 'del') + '</div>';
+    + btn('del', 'trash', '刪除', 'del') + '</div>';
 }
-const textHTML = r => '<textarea class="text" data-k="text" data-scroll="text" placeholder="…" spellcheck="false">'+'\n'+esc(r.text)+'</textarea>';
 const imgsHTML = r => '<div class="imgs">'+r.imgs.map((id, i)=>'<button class="th" data-view="'+i+'">'+img(id)+'</button>').join('')
   + '<button class="th add" data-act="addImg" title="加圖片（也可以拖進來或貼上）">'+icon('image', 24)+'</button></div>';
-/* 靈感的編輯區（richtext.js）：樹狀清單＋網址。整頁重畫時同一個元素放回去，復原紀錄才會留著 */
+/* 故事和靈感的編輯區（richtext.js）。整頁重畫時同一個元素放回去，復原紀錄才會留著 */
 const {plain, tokens} = RichText;
-const edEl = document.createElement('div'); edEl.id = 'ed'; edEl.className = 'text ed'; edEl.dataset.k = edEl.dataset.scroll = 'text';
 let edId = null;
-const rt = RichText(edEl, {icon, change(t){ Store.update(edId, {text: t}); $('cnt').textContent = count(t); }});
+const rt = RichText({
+  change(t){ Store.update(edId, {text: t}); $('cnt').textContent = count(t); },
+  file(){ const r = Store.get(edId); return r.title.trim() || day(r.at); },
+  onFile(name, text){
+    const id = edId, title = Store.get(id).title;
+    if(!title) Store.update(id, {title: name.replace(/\.\w+$/, '')});
+    render(); withUndo('upload', name, ()=>{ Store.update(id, {text, title}); render(); });
+  },
+});
+rt.el.id = 'ed'; rt.el.dataset.k = rt.el.dataset.scroll = 'text';
 function charHTML(c, inStory){
   return '<div class="chead">'+btn(inStory ? 'chars' : 'home', 'back', (inStory ? '所有角色' : '總覽')+' (Esc)')
     + '<span class="spacer"></span><label title="屬於哪個故事">'+icon('book')+'<select data-move><option value="">—</option>'
@@ -369,7 +353,7 @@ function pageHTML(r){
   if(r.k === 'c') return '<div class="solo"><div class="side" data-scroll="'+esc(r.cid)+'">'+charHTML(Store.get(r.cid), false)+'</div></div>';
   const rec = Store.get(r.id);
   if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="att">'+imgsHTML(rec)+'</div><div class="split one"><div id="edSlot"></div></div></div>';
-  return '<div class="work">'+headHTML(rec, true)+'<div class="split" data-mv="'+mv+'">'+textHTML(rec)+'<div class="grab" title="拖曳調整大小，雙擊還原"></div>'
+  return '<div class="work">'+headHTML(rec, true)+'<div class="split" data-mv="'+mv+'"><div id="edSlot"></div><div class="grab" title="拖曳調整大小，雙擊還原"></div>'
     + '<div class="side" data-scroll="'+esc(r.cid || 'chars')+'">'+(r.cid ? charHTML(Store.get(r.cid), true)
       : '<div class="chars">'+charsOf(r.id).map(charCard).join('')+newCard('char', 'newChar', '角色')+'</div>')+'</div></div></div>';
 }
@@ -389,7 +373,7 @@ function render(){
   p.dataset.id = r.id || ''; p.dataset.cid = r.cid || '';
   rt.hold(true);   // 拿掉舊畫面時會觸發「離開編輯區」，不要讓它把舊內容存回去
   p.innerHTML = pageHTML(r); lastKey = key;
-  if(r.k === 'i'){ $('edSlot').replaceWith(edEl); rt.set(Store.get(r.id).text, edId !== r.id); edId = r.id; }
+  if($('edSlot')){ $('edSlot').replaceWith(rt.box); rt.set(Store.get(r.id).text, edId !== r.id); edId = r.id; }
   rt.hold(false);
   renderBar(); fitAll(); fillImgs();
   if(keep && keep.own === (keep.k.startsWith('f.') ? p.dataset.cid : p.dataset.id)){
@@ -418,8 +402,6 @@ $('page').addEventListener('input', e=>{
   if(k === 'title'){ renderBar(); document.title = v || 'StoryCreator'; }
   else $('cnt').textContent = count(v);
 });
-
-$('page').addEventListener('pointerdown', e=>{ if(e.target.closest('[data-act=head],[data-act=ind],[data-act=ded]')) e.preventDefault(); });   // 按縮排時游標留在原地
 
 /* ===== 按鈕 ===== */
 const undos = [];   // 刪除、搬動、刪圖片可以復原；打字的復原用輸入框自己的 Ctrl+Z
@@ -451,9 +433,6 @@ function openNew(type, props, focus){
   setTimeout(()=>document.querySelector('[data-k="'+focus+'"]')?.focus(), 30);
 }
 const ACT = {
-  head: ()=>rt.heading(),
-  ind: ()=>rt.indent(1),
-  ded: ()=>rt.indent(-1),
   home: ()=>go(''),
   chars: ()=>go('#s/'+route().id),
   newStory: ()=>openNew('story', {}, 'title'),
@@ -462,8 +441,6 @@ const ACT = {
   del: ()=>removeRec(route().id),
   delChar: ()=>removeRec(curChar()),
   addImg: ()=>$('pickImg').click(),
-  txtIn: ()=>$('pickTxt').click(),
-  txtOut: ()=>{ const r = Store.get(route().id); save(new Blob([r.text], {type: 'text/plain;charset=utf-8'}), (r.title.trim() || day(r.at)).replace(/[\\/:*?"<>|]/g, '_')+'.txt'); },
   mvText: ()=>{ mv = 'text'; render(); },
   mvChars: ()=>{ mv = 'chars'; if(curChar()) go('#s/'+route().id); else render(); },
 };
@@ -478,18 +455,6 @@ $('home').onclick = ()=>go('');
 
 const picked = (id, fn) => $(id).onchange = async e=>{ const f = [...e.target.files]; e.target.value = ''; if(f.length) await fn(f); };
 picked('pickImg', addImages);
-picked('pickTxt', async ([f])=>{
-  const buf = await f.arrayBuffer(), id = route().id, u8 = new Uint8Array(buf); let t;
-  if((u8[0] === 0xFF && u8[1] === 0xFE)) t = new TextDecoder('utf-16le').decode(buf);
-  else try{ t = new TextDecoder('utf-8', {fatal: true}).decode(buf); }catch(e){ t = new TextDecoder('big5').decode(buf); }   // 舊的記事本檔案是 Big5
-  const r = Store.get(id); if(!r || !t) return;
-  t = t.replace(/\r\n?/g, '\n');
-  const before = r.text, title = r.title;
-  Store.update(id, {text: before.trim() ? before.replace(/\n*$/, '\n\n')+t : t, title: title || f.name.replace(/\.\w+$/, '')});
-  render();
-  withUndo('upload', f.name, ()=>{ Store.update(id, {text: before, title}); render(); });
-});
-
 /* ===== 拖曳：角色卡片 → 故事（側邊欄或總覽的卡片）；圖片檔 → 角色、靈感 ===== */
 let dragId = null;
 const clearDrop = ()=> document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
