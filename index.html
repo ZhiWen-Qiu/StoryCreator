@@ -115,15 +115,18 @@ img:not([src]){visibility:hidden}
 .att{flex:none;max-height:38%;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .att .imgs{margin:0}
 .ed{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
-.ed.none::before{content:"…";float:left;height:0;color:var(--muted);pointer-events:none}
+.ed.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
+.ln{position:relative;padding-left:calc(var(--d)*1.9em)}
+.ln[data-m]{padding-left:calc((var(--d) + 1)*1.9em)}
+.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.9em + .2em);color:var(--muted);white-space:nowrap}
 .lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
 .lk:hover{text-decoration-color:currentColor}
 .lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
 .lk i:hover{color:var(--text);opacity:1}
 .lk svg{vertical-align:-1px;pointer-events:none}
-#lkPop{position:fixed;z-index:30;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-#lkPop div{display:flex;gap:4px}
-#lkPop input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.lkpop{position:fixed;z-index:30;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.lkpop div{display:flex;gap:4px}
+.lkpop input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 .card .cover{width:100%;height:110px;border-radius:6px;overflow:hidden;background:var(--panel2)}
 .card .cover img{width:100%;height:100%;object-fit:cover;display:block}
 .card .foot svg{margin:0 3px 0 10px}
@@ -186,7 +189,6 @@ img:not([src]){visibility:hidden}
 </nav>
 <div id="page"></div>
 <div id="toast" hidden></div>
-<div id="lkPop" hidden><div><input id="lkName" title="顯示的文字"><button class="ib" id="lkOpen" title="打開"></button></div><div><input id="lkUrl" type="url" placeholder="https://" title="網址"><button class="ib del" id="lkDel" title="刪除網址，留下文字"></button></div></div>
 <div id="setPop" hidden><div class="box">
   <button id="setSync"></button>
   <button id="setDisc" title="資料留在這台裝置和雲端"></button>
@@ -201,6 +203,7 @@ img:not([src]){visibility:hidden}
 <input type="file" id="pickJson" accept=".json,application/json" hidden>
 <script src="store.js"></script>
 <script src="sync.js"></script>
+<script src="richtext.js"></script>
 <script>
 /* ===== 角色檔案的欄位：要加欄位、改名字、換順序都改這裡（英文代號是存檔用的，不要改） ===== */
 const FIELDS = [
@@ -232,6 +235,8 @@ const ICONS = {
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
+  outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
 };
 const icon = (n, sz) => '<svg viewBox="0 0 24 24" width="'+(sz||17)+'" height="'+(sz||17)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>';
@@ -334,25 +339,17 @@ function headHTML(r, tabs){
   return '<div class="head">'+btn('home', 'back', '總覽 (Esc)')
     + '<input class="title" data-k="title" placeholder="標題" value="'+esc(r.title)+'"><span class="cnt" id="cnt" title="字數">'+count(r.text)+'</span>'
     + (tabs ? '<span class="mobtabs"><button class="ib '+(mv==='text'?'on':'')+'" data-act="mvText" title="內容">'+icon('doc')+'</button><button class="ib '+(mv==='chars'?'on':'')+'" data-act="mvChars" title="角色">'+icon('people')+'</button></span>' : '')
+    + (tabs ? '' : btn('ded', 'outdent', '往外一層 (Shift+Tab)') + btn('ind', 'indent', '往內一層 (Tab)'))
     + btn('txtIn', 'upload', '讀入文字檔（接在後面）') + btn('txtOut', 'download', '存成文字檔') + btn('del', 'trash', '刪除', 'del') + '</div>';
 }
 const textHTML = r => '<textarea class="text" data-k="text" data-scroll="text" placeholder="…" spellcheck="false">'+'\n'+esc(r.text)+'</textarea>';
 const imgsHTML = r => '<div class="imgs">'+r.imgs.map((id, i)=>'<button class="th" data-view="'+i+'">'+img(id)+'</button>').join('')
   + '<button class="th add" data-act="addImg" title="加圖片（也可以拖進來或貼上）">'+icon('image', 24)+'</button></div>';
-// 文字裡的網址：存的是純文字，寫成「網址」或「[顯示的文字](網址)」
-const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()<>"]+)\)|https?:\/\/[^\s<>"'，。、；！？「」『』【】（）]+/g;
-const hostOf = url => { try{ return new URL(url).hostname.replace(/^(www|m)\./, ''); }catch(e){ return ''; } };
-function tokens(text){
-  const out = [];
-  for(const m of text.matchAll(LINK)){
-    const url = m[2] || m[0].replace(/[.,;:!?)\]]+$/, ''), host = hostOf(url);
-    if(host) out.push({at: m.index, raw: m[1] ? m[0] : url, url, name: m[1] || host, bare: !m[1]});
-  }
-  return out;
-}
-const linkRaw = (name, url) => '['+name.replace(/\[/g, '［').replace(/\]/g, '］').replace(/\s+/g, ' ').trim()+']('+url.replace(/\(/g, '%28').replace(/\)/g, '%29')+')';
-function plain(text){ let o = '', i = 0; for(const t of tokens(text)){ o += text.slice(i, t.at)+t.name; i = t.at+t.raw.length; } return o+text.slice(i); }
-const edText = r => '<div class="text ed" id="ed" data-k="text" data-scroll="text" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false"></div>';
+/* 靈感的編輯區（richtext.js）：樹狀清單＋網址。整頁重畫時同一個元素放回去，復原紀錄才會留著 */
+const {plain, tokens} = RichText;
+const edEl = document.createElement('div'); edEl.id = 'ed'; edEl.className = 'text ed'; edEl.dataset.k = edEl.dataset.scroll = 'text';
+let edId = null;
+const rt = RichText(edEl, {icon, change(t){ Store.update(edId, {text: t}); $('cnt').textContent = count(t); }});
 function charHTML(c, inStory){
   return '<div class="chead">'+btn(inStory ? 'chars' : 'home', 'back', (inStory ? '所有角色' : '總覽')+' (Esc)')
     + '<span class="spacer"></span><label title="屬於哪個故事">'+icon('book')+'<select data-move><option value="">—</option>'
@@ -366,7 +363,7 @@ function pageHTML(r){
   if(r.k === '') return overHTML();
   if(r.k === 'c') return '<div class="solo"><div class="side" data-scroll="'+esc(r.cid)+'">'+charHTML(Store.get(r.cid), false)+'</div></div>';
   const rec = Store.get(r.id);
-  if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="att">'+imgsHTML(rec)+'</div><div class="split one">'+edText(rec)+'</div></div>';
+  if(r.k === 'i') return '<div class="work">'+headHTML(rec)+'<div class="att">'+imgsHTML(rec)+'</div><div class="split one"><div id="edSlot"></div></div></div>';
   return '<div class="work">'+headHTML(rec, true)+'<div class="split" data-mv="'+mv+'">'+textHTML(rec)+'<div class="grab" title="拖曳調整大小，雙擊還原"></div>'
     + '<div class="side" data-scroll="'+esc(r.cid || 'chars')+'">'+(r.cid ? charHTML(Store.get(r.cid), true)
       : '<div class="chars">'+charsOf(r.id).map(charCard).join('')+newCard('char', 'newChar', '角色')+'</div>')+'</div></div></div>';
@@ -382,17 +379,17 @@ function render(){
   // 重畫前後保留游標和捲動位置
   const a = p.contains(document.activeElement) ? document.activeElement : null;
   const keep = a?.dataset.k && {k: a.dataset.k, own: a.dataset.k.startsWith('f.') ? p.dataset.cid : p.dataset.id, s: a.selectionStart, e: a.selectionEnd};
-  if(keep && a.id === 'ed') [keep.s, keep.e] = Ed.sel();
-  closeLk();
+  if(keep && a.id === 'ed') [keep.s, keep.e] = rt.sel();
   const pos = {}; if(key === lastKey) p.querySelectorAll('[data-scroll]').forEach(x=>pos[x.dataset.scroll] = x.scrollTop);
   p.dataset.id = r.id || ''; p.dataset.cid = r.cid || '';
-  Ed.stop();   // 拿掉舊畫面時會觸發「離開編輯區」，不要讓它把舊內容存回去
+  rt.hold(true);   // 拿掉舊畫面時會觸發「離開編輯區」，不要讓它把舊內容存回去
   p.innerHTML = pageHTML(r); lastKey = key;
-  if($('ed')) Ed.start(r.id);
+  if(r.k === 'i'){ $('edSlot').replaceWith(edEl); rt.set(Store.get(r.id).text, edId !== r.id); edId = r.id; }
+  rt.hold(false);
   renderBar(); fitAll(); fillImgs();
   if(keep && keep.own === (keep.k.startsWith('f.') ? p.dataset.cid : p.dataset.id)){
     const el = p.querySelector('[data-k="'+keep.k+'"]');
-    if(el){ el.focus({preventScroll: true}); if(el.id === 'ed') Ed.select(keep.s, keep.e); else el.setSelectionRange(keep.s, keep.e); }
+    if(el){ el.focus({preventScroll: true}); if(el.id === 'ed') rt.select(keep.s, keep.e); else el.setSelectionRange(keep.s, keep.e); }
   }
   p.querySelectorAll('[data-scroll]').forEach(x=>{ if(pos[x.dataset.scroll]) x.scrollTop = pos[x.dataset.scroll]; });
   const t = r.id ? Store.get(r.id).title : r.cid ? Store.get(r.cid).f.name : '';
@@ -407,9 +404,9 @@ addEventListener('resize', fitAll);
 /* ===== 打字：馬上存 ===== */
 let composing = false, late = false;
 addEventListener('compositionstart', ()=>composing = true);
-addEventListener('compositionend', e=>{ composing = false; if(e.target.id === 'ed') setTimeout(Ed.input); if(late){ late = false; setTimeout(render); } });
+addEventListener('compositionend', e=>{ composing = false; if(late){ late = false; setTimeout(render); } });
 $('page').addEventListener('input', e=>{
-  if(e.target.id === 'ed') return Ed.input();
+  if(e.target.id === 'ed') return;   // 編輯區自己會存
   const k = e.target.dataset.k, r = route(), v = e.target.value; if(!k) return;
   if(k.startsWith('f.')){ Store.setField(r.cid, k.slice(2), v); fit(e.target); return; }
   Store.update(r.id, {[k]: v});
@@ -417,151 +414,7 @@ $('page').addEventListener('input', e=>{
   else $('cnt').textContent = count(v);
 });
 
-/* ===== 靈感的編輯區：文字和網址混在一起 =====
-   畫面上網址是一整塊（.lk，data-raw = 存檔用的寫法），其他都是純文字；最後面固定有一個 <br>，最後一行空白時游標才放得進去
-   位置一律用「存檔文字的第幾個字」來算。網址會重畫整塊，瀏覽器內建的復原會亂掉，所以自己記 */
-const Ed = (()=>{
-  const el = ()=>$('ed'), isLk = n => n?.nodeType === 1 && n.classList.contains('lk');
-  let off = true, id = null, cur = '', past = [], next = [], last = 0;
-  function ser(n){
-    if(n.nodeType === 3) return n.data.replace(/\u00a0/g, ' ');
-    if(n.nodeName === 'BR') return '\n';
-    if(isLk(n)) return n.dataset.raw;
-    let o = ''; for(const c of n.childNodes) o += (o && !o.endsWith('\n') && /^(DIV|P)$/.test(c.nodeName) ? '\n' : '')+ser(c);
-    return o;
-  }
-  const text = ()=>{ const t = ser(el()); return el().lastChild?.nodeName === 'BR' ? t.slice(0, -1) : t; };
-  const offset = (n, o) => { const r = document.createRange(); r.setStart(el(), 0); r.setEnd(n, o); return ser(r.cloneContents()).length; };
-  function sel(){
-    const s = getSelection(), n = text().length;
-    if(!s.rangeCount || !el().contains(s.anchorNode)) return [n, n];
-    const r = s.getRangeAt(0);
-    return [Math.min(n, offset(r.startContainer, r.startOffset)), Math.min(n, offset(r.endContainer, r.endOffset))];
-  }
-  function point(n){
-    const kids = [...el().childNodes];
-    for(let i = 0; i < kids.length; i++){
-      const c = kids[i], len = ser(c).length;
-      if(c.nodeType === 3 && n <= len) return [c, n];
-      if(n < len || i === kids.length-1) return [el(), n && isLk(c) ? i+1 : i];
-      n -= len;
-    }
-    return [el(), 0];
-  }
-  function select(a, b){
-    const r = document.createRange(); r.setStart(...point(a)); r.setEnd(...point(b ?? a));
-    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-  }
-  const chip = t => '<a class="lk" contenteditable="false" data-raw="'+esc(t.raw)+'" href="'+esc(t.url)+'" target="_blank" rel="noopener noreferrer" draggable="false" title="'+esc(t.url)+'">'+esc(t.name)+'<i title="編輯">'+icon('edit', 12)+'</i></a>';
-  function draw(t, skip){
-    let h = '', i = 0;
-    for(const k of tokens(t)) if(k.at !== skip){ h += esc(t.slice(i, k.at))+chip(k); i = k.at+k.raw.length; }
-    const y = el().scrollTop; el().innerHTML = h+esc(t.slice(i))+'<br>'; el().scrollTop = y;
-  }
-  const store = t => { cur = t; el().classList.toggle('none', !t); $('cnt').textContent = count(t); if(Store.get(id)?.text !== t) Store.update(id, {text: t}); };
-  function remember(force){ const now = Date.now(); if(force || now-last > 700 || !past.length){ past.push(cur); if(past.length > 200) past.shift(); } last = force ? 0 : now; next = []; }
-  function start(rid){
-    const t = Store.get(rid).text;
-    if(rid !== id){ id = rid; past = []; next = []; } else if(t !== cur){ past.push(cur); next = []; }
-    cur = t; draw(t); el().classList.toggle('none', !t); off = false;
-  }
-  // 打字後：存檔；剛打完的網址變成一塊（游標還貼著它就先等等，可能還沒打完）
-  function input(done){
-    if(off || composing || !el()) return;
-    for(const a of el().querySelectorAll('.lk')){          // 緊接在網址後面打字：改成有名字的寫法，才不會黏進網址裡
-      const nx = a.nextSibling, c = nx && (nx.nodeType === 3 ? nx.data[0] : isLk(nx) ? 'x' : '');
-      if(a.dataset.raw === a.getAttribute('href') && c && !/\s/.test(c)) a.dataset.raw = linkRaw(a.textContent, a.dataset.raw);
-    }
-    const t = text(); if(t !== cur) remember();
-    const focus = document.activeElement === el(), [a, b] = focus ? sel() : [0, 0], s = getSelection();
-    const inText = focus && done !== true && a === b && s.anchorNode?.nodeType === 3 && s.anchorOffset > 0;
-    const all = tokens(t), wait = inText ? all.find(k=>k.bare && k.at+k.raw.length === a) : null;
-    const want = all.filter(k=>k !== wait).map(k=>k.raw).join('\n'), have = [...el().querySelectorAll('.lk')].map(x=>x.dataset.raw).join('\n');
-    if(want !== have || el().querySelector('div,p,span') || el().lastChild?.nodeName !== 'BR'){ draw(t, wait?.at); if(focus) select(a, b); }
-    store(t);
-  }
-  function put(ins, a, b, at){                             // 把 a~b 換成 ins
-    remember(true); const t = cur.slice(0, a)+ins+cur.slice(b);
-    draw(t); store(t); select(at ?? a+ins.length); reveal();
-  }
-  function reveal(){
-    const s = getSelection(); if(!s.rangeCount) return;
-    let r = s.getRangeAt(0).getClientRects()[0];
-    if(!r){ const n = s.anchorNode === el() ? el().childNodes[s.anchorOffset] : null; r = n?.nodeType === 1 ? n.getBoundingClientRect() : null; }
-    if(!r) return;
-    const box = el().getBoundingClientRect();
-    if(r.bottom > box.bottom-10) el().scrollTop += r.bottom-box.bottom+30; else if(r.top < box.top+10) el().scrollTop -= box.top-r.top+30;
-  }
-  function hist(from, to){
-    if(!from.length) return;
-    to.push(cur); const t = from.pop(); let i = 0, j = 0;
-    while(i < t.length && t[i] === cur[i]) i++;
-    while(j < t.length-i && j < cur.length-i && t[t.length-1-j] === cur[cur.length-1-j]) j++;
-    draw(t); store(t); select(t.length-j); reveal(); last = 0;
-  }
-  const page = $('page'), on = (ev, fn) => page.addEventListener(ev, e=>{ if(e.target.closest?.('#ed') || e.target.parentNode?.closest?.('#ed')) fn(e); });
-  on('beforeinput', e=>{
-    if(e.isComposing || composing) return;
-    const [a, b] = sel(), k = e.inputType;
-    if(k === 'insertParagraph' || k === 'insertLineBreak'){ e.preventDefault(); put('\n', a, b); }
-    else if(k === 'historyUndo'){ e.preventDefault(); hist(past, next); }
-    else if(k === 'historyRedo'){ e.preventDefault(); hist(next, past); }
-    else if(k.startsWith('format')) e.preventDefault();
-    else if(k === 'deleteContentBackward' && a === b){     // 網址整塊一起刪
-      const r = getSelection().getRangeAt(0), n = r.startContainer;
-      const p = n === el() ? el().childNodes[r.startOffset-1] : r.startOffset === 0 ? n.previousSibling : null;
-      if(isLk(p)){ e.preventDefault(); put('', a-p.dataset.raw.length, a); }
-    }
-  });
-  on('keydown', e=>{
-    if(!(e.ctrlKey || e.metaKey) || e.isComposing) return;
-    const k = e.key.toLowerCase();
-    if(k === 'z' || k === 'y'){ e.preventDefault(); e.stopPropagation(); if(k === 'z' && !e.shiftKey) hist(past, next); else hist(next, past); }
-  });
-  on('paste', e=>{
-    const t = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'); if(!t) { if(!e.clipboardData.files.length) e.preventDefault(); return; }
-    e.preventDefault();
-    const [a, b] = sel(), old = cur.slice(a, b), url = tokens(t.trim())[0];
-    if(old.trim() && url?.bare && url.raw === t.trim() && !old.includes('\n') && !tokens(old).length) return put(linkRaw(old, url.url), a, b);   // 選了文字再貼網址 → 文字變成網址
-    const glue = tokens(t).some(k=>k.bare && k.at+k.raw.length === t.length) && cur[b] && !/\s/.test(cur[b]) ? ' ' : '';
-    put(t+glue, a, b);
-  });
-  for(const ev of ['copy', 'cut']) on(ev, e=>{ const [a, b] = sel(); if(a === b) return; e.preventDefault(); e.clipboardData.setData('text/plain', cur.slice(a, b)); if(ev === 'cut') put('', a, b); });
-  on('dragstart', e=>e.preventDefault());
-  page.addEventListener('focusout', e=>{ if(e.target.id === 'ed') input(true); });
-  on('click', e=>{
-    const a = e.target.closest('.lk'); if(!a) return;
-    e.preventDefault();
-    if(e.target.closest('i')) openLk(a); else open(a.href, '_blank', 'noopener,noreferrer');
-  });
-  // 改一塊網址：raw = 新的寫法
-  function change(a, raw){ remember(); a.dataset.raw = raw; store(text()); }
-  function unlink(a){ const i = [...el().childNodes].indexOf(a), at = offset(el(), i), n = a.dataset.raw.length, name = tokens(a.dataset.raw)[0]; el().focus(); put(name.bare ? '' : name.name, at, at+n); }
-  return {start, stop(){ off = true; }, input, sel, select, change, unlink, chip, reset(a){ const t = tokens(a.dataset.raw)[0]; if(t) a.outerHTML = chip(t); }};
-})();
-// 筆：改顯示的文字和網址
-let lk = null;
-function openLk(a){
-  closeLk(); lk = a;
-  const t = tokens(a.dataset.raw)[0], b = a.getBoundingClientRect(), p = $('lkPop');
-  $('lkName').value = t.bare ? '' : t.name; $('lkName').placeholder = hostOf(t.url); $('lkUrl').value = t.url;
-  p.hidden = false;
-  p.style.left = Math.max(8, Math.min(b.left, innerWidth-p.offsetWidth-8))+'px';
-  p.style.top = (b.bottom+p.offsetHeight+12 < innerHeight ? b.bottom+6 : Math.max(8, b.top-p.offsetHeight-6))+'px';
-  $('lkName').focus(); $('lkName').select();
-}
-function closeLk(){ if(!lk) return; const a = lk; lk = null; $('lkPop').hidden = true; if(a.isConnected) Ed.reset(a); }
-$('lkPop').addEventListener('input', ()=>{
-  const name = $('lkName').value.trim(), url = $('lkUrl').value.trim();
-  if(!lk || !/^https?:\/\/\S+$/.test(url) || !hostOf(url)) return;   // 網址還沒打完就先不存
-  const nx = lk.nextSibling, tight = nx?.nodeType === 3 && /^\S/.test(nx.data);
-  const raw = name || tight ? linkRaw(name || hostOf(url), url) : url;
-  if(tokens(raw)[0]?.raw === raw){ Ed.change(lk, raw); $('lkName').placeholder = hostOf(url); lk.firstChild.data = name || hostOf(url); }
-});
-$('lkPop').addEventListener('keydown', e=>{ if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); closeLk(); } });
-$('lkOpen').onclick = ()=>{ const t = lk && tokens(lk.dataset.raw)[0]; if(t) open(t.url, '_blank', 'noopener,noreferrer'); };
-$('lkDel').onclick = ()=>{ const a = lk; lk = null; $('lkPop').hidden = true; if(a?.isConnected) Ed.unlink(a); };
-document.addEventListener('pointerdown', e=>{ if(lk && !e.target.closest('#lkPop')) closeLk(); });
+$('page').addEventListener('pointerdown', e=>{ if(e.target.closest('[data-act=ind],[data-act=ded]')) e.preventDefault(); });   // 按縮排時游標留在原地
 
 /* ===== 按鈕 ===== */
 const undos = [];   // 刪除、搬動、刪圖片可以復原；打字的復原用輸入框自己的 Ctrl+Z
@@ -593,6 +446,8 @@ function openNew(type, props, focus){
   setTimeout(()=>document.querySelector('[data-k="'+focus+'"]')?.focus(), 30);
 }
 const ACT = {
+  ind: ()=>rt.indent(1),
+  ded: ()=>rt.indent(-1),
   home: ()=>go(''),
   chars: ()=>go('#s/'+route().id),
   newStory: ()=>openNew('story', {}, 'title'),
@@ -695,7 +550,6 @@ addEventListener('keydown', e=>{
   if(ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey && !typing){ e.preventDefault(); undo(); return; }
   if(!$('view').hidden){ if(e.key === 'ArrowLeft') openView(vi-1); if(e.key === 'ArrowRight') openView(vi+1); if(e.key === 'Escape') closeView(); return; }
   if(e.key !== 'Escape') return;
-  if(!$('lkPop').hidden) return closeLk();
   if(!$('setPop').hidden) $('setPop').hidden = true;
   else if(typing) e.target.blur();
   else { const r = route(); if(r.k === 's' && r.cid) ACT.chars(); else if(r.k) go(''); }
@@ -728,7 +582,7 @@ $('setSync').innerHTML = icon('cloudup')+'立即同步';
 $('setDisc').innerHTML = icon('unlink')+'中斷 Google Drive 連線';
 $('setExport').innerHTML = icon('download')+'匯出';
 $('setImport').innerHTML = icon('upload')+'匯入';
-for(const [id, ic] of [['lkOpen','open'],['lkDel','unlink'],['vPrev','chevl'],['vNext','chevr'],['vStar','star'],['vDel','trash'],['vX','x']]) $(id).innerHTML = icon(ic, 20);
+for(const [id, ic] of [['vPrev','chevl'],['vNext','chevr'],['vStar','star'],['vDel','trash'],['vX','x']]) $(id).innerHTML = icon(ic, 20);
 $('syncBtn').onclick = syncNow;
 $('setBtn').onclick = ()=>$('setPop').hidden = false;
 $('setPop').onclick = e=>{ if(e.target.id === 'setPop' || e.target.closest('button')) $('setPop').hidden = true; };
