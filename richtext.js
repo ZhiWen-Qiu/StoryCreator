@@ -1,11 +1,12 @@
 /* ===== 文字編輯區：樹狀清單＋網址 =====（Schedule 和 StoryCreator 用同一份，改了記得兩邊都放）
    存的是純文字：
    - 每層縮排 4 個空格；行首「1. 」「a. 」「i. 」是編號、「- 」「● 」「○ 」是項目
+   - 「# 」是大標題、「## 」是中標題，也可以接在編號後面（1. # 標題）
    - 網址寫成「網址」或「[顯示的文字](網址)」
    畫面上一行是一個 .ln：縮排和編號不在文字裡，記在 data-p（存檔用的寫法），用 CSS 畫出來，所以游標不會跑進編號
    網址是一整塊（.lk，data-raw = 存檔用的寫法），點一下打開，點筆可以改
    位置一律用「存檔文字的第幾個字」來算；復原自己記（會重畫，瀏覽器內建的會亂掉）
-   用法：const rt = RichText(元素, {icon, change(文字)}); rt.set(文字); rt.value; rt.indent(1 或 -1) */
+   用法：const rt = RichText(元素, {icon, change(文字)}); rt.set(文字); rt.value; rt.indent(1 或 -1)；rt.heading() */
 (function(){
 const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()<>"]+)\)|https?:\/\/[^\s<>"'，。、；！？「」『』【】（）]+/g;
 const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,13 +32,13 @@ function ser(n){                                             // 一個節點 →
 }
 const all = el => [...el.childNodes].map(ser).join('\n');
 
-/* ---- 清單：一行 = 縮排 d 層 ＋ 記號 m ＋ 內容 ---- */
+/* ---- 清單：一行 = 縮排 d 層 ＋ 記號 m ＋ 標題 h ＋ 內容 ---- */
 const STEP = '    ', DEEP = 8, BUL = ['●', '○', '■'], DOT = ['•', '◦', '▪'];
 function parse(line){
-  const m = line.match(/^((?: {4})*)(?:(\d{1,3}\.|[a-z]\.|[ivx]{2,5}\.|[-*•●○■]) )?/);
-  return {d: m[1].length/4, m: m[2] || '', body: line.slice(m[0].length)};
+  const m = line.match(/^((?: {4})*)(?:(\d{1,3}\.|[a-z]\.|[ivx]{2,5}\.|[-*•●○■]) )?(?:(#{1,2}) )?/);
+  return {d: m[1].length/4, m: m[2] || '', h: m[3] || '', body: line.slice(m[0].length)};
 }
-const pre = l => STEP.repeat(l.d)+(l.m ? l.m+' ' : '');
+const pre = l => STEP.repeat(l.d)+(l.m ? l.m+' ' : '')+(l.h ? l.h+' ' : '');
 const isNum = m => m.length > 1;
 const ROM = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx'];
 const fits = (m, k) => { const t = m.slice(0, -1); return /^\d/.test(t) ? k === 0 || !valid(k, +t) : k === 1 ? t.length === 1 : k === 2 && ROM.includes(t); };
@@ -115,7 +116,7 @@ window.RichText = function(el, {icon, change}){
       let o = '', i = 0;
       for(const k of tokens(l.body)) if(off+k.at !== skip){ o += esc(l.body.slice(i, k.at))+chip(k); i = k.at+k.raw.length; }
       const rest = l.body.slice(i);
-      return '<div class="ln" data-p="'+esc(p)+'" style="--d:'+l.d+'"'+(l.m ? ' data-m="'+esc(isNum(l.m) ? l.m : DOT[l.d%3])+'"' : '')+'>'+o+esc(rest)+(rest ? '' : '<br>')+'</div>';
+      return '<div class="ln" data-p="'+esc(p)+'" style="--d:'+l.d+'"'+(l.h ? ' data-h="'+l.h.length+'"' : '')+(l.m ? ' data-m="'+esc(isNum(l.m) ? l.m : DOT[l.d%3])+'"' : '')+'>'+o+esc(rest)+(rest ? '' : '<br>')+'</div>';
     }).join('');
     const y = el.scrollTop; el.innerHTML = h; el.scrollTop = y;
     el.classList.toggle('none', !t);
@@ -145,7 +146,7 @@ window.RichText = function(el, {icon, change}){
     const old = renum(cur.split('\n').map(parse)), L = t.split('\n').map(parse), S = starts(t);
     const where = x => { let i = S.length-1; while(S[i] > x) i--; return [i, Math.max(0, x-S[i]-pre(L[i]).length)]; };
     const A = where(a), B = where(b), n0 = old.length, n1 = L.length;
-    let head = 0, tail = 0; const same = (x, y) => x.body === y.body && x.m === y.m && x.d === y.d, was = cur.split('\n').map(parse);
+    let head = 0, tail = 0; const same = (x, y) => x.body === y.body && x.m === y.m && x.d === y.d && x.h === y.h, was = cur.split('\n').map(parse);
     while(head < Math.min(n0, n1) && same(was[head], L[head])) head++;
     while(tail < Math.min(n0, n1)-head && same(was[n0-1-tail], L[n1-1-tail])) tail++;
     renum(L, i=>{                                            // 原本就是第一個的照舊；因為前面的行不見才變成第一個的，從 1 開始
@@ -162,15 +163,23 @@ window.RichText = function(el, {icon, change}){
   }
   const lineAt = x => { const s = cur.lastIndexOf('\n', x-1)+1, e = cur.indexOf('\n', x), l = parse(cur.slice(s, e < 0 ? cur.length : e)); return {s, l, at: s+pre(l).length}; };
   const relabel = (o, l) => { remember(true); const p = pre(l), e = o.at; commit(cur.slice(0, o.s)+p+cur.slice(e), o.s+p.length, o.s+p.length, true, new Set([cur.slice(0, o.s).split('\n').length-1])); };
-  function indent(dir){                                      // 選到的每一行往內／往外一層
+  function heading(){                                        // 選到的每一行：一般 → 大標題 → 中標題 → 一般
+    const to = {'': '#', '#': '##', '##': ''}; let h = null;
+    eachLine(l=>{ h ??= to[l.h]; l.h = h; });
+  }
+  const indent = dir => eachLine((l, i, L)=>{                // 選到的每一行往內／往外一層
+    shift(l, dir);
+    if(isNum(l.m)) for(let j = i-1; j >= 0 && L[j].d >= l.d && (L[j].m || L[j].body); j--) if(L[j].d === l.d){ if(isNum(L[j].m)) l.m = mark(kindOf(L[j].m), 1); break; }   // 接在同一層的後面，用一樣的編號方式
+    return true;
+  });
+  function eachLine(fn){                                     // 改選到的每一行；fn 回傳 true = 這行的編號重新算
     if(document.activeElement !== el) el.focus();
     const [a, b] = sel(), S = starts(cur), L = cur.split('\n').map(parse), touched = new Set();
     const i0 = S.filter(x=>x <= a).length-1, i1 = S.filter(x=>x <= b).length-1, col = (x, i) => Math.max(0, x-S[i]-pre(L[i]).length);
     const ca = col(a, i0), cb = col(b, i1);
     for(let i = i0; i <= i1; i++){
       if(i1 > i0 && !L[i].m && !L[i].body) continue;
-      shift(L[i], dir); touched.add(i);
-      if(isNum(L[i].m)) for(let j = i-1; j >= 0 && L[j].d >= L[i].d && (L[j].m || L[j].body); j--) if(L[j].d === L[i].d){ if(isNum(L[j].m)) L[i].m = mark(kindOf(L[j].m), 1); break; }   // 接在同一層的後面，用一樣的編號方式
+      if(fn(L[i], i, L)) touched.add(i);
     }
     const out = L.map(l=>pre(l)+l.body), pos = (i, c) => out.slice(0, i).reduce((s, x)=>s+x.length+1, 0)+pre(L[i]).length+c;
     remember(true); commit(out.join('\n'), pos(i0, ca), pos(i1, cb), true, touched);
@@ -201,9 +210,11 @@ window.RichText = function(el, {icon, change}){
     if(k === 'insertParagraph' || k === 'insertLineBreak'){
       e.preventDefault(); const o = lineAt(a), l = o.l;
       if(k === 'insertLineBreak') put('\n'+STEP.repeat(l.d+(l.m ? 1 : 0)), a, b);              // Shift+Enter：同一項裡換行
+      else if(!l.body && a === b && l.h) relabel(o, {d: l.d, m: l.m});                          // 標題的下一行是一般文字
+      else if(l.body && a === b && a === o.at && l.h) put(pre({d: l.d, m: l.m})+'\n', o.s, o.s);
       else if(!l.body && a === b && l.d) indent(-1);                                           // 空的項目再按 Enter：往外一層，最外層就結束清單
       else if(!l.body && a === b && l.m) relabel(o, {d: 0, m: ''});
-      else put('\n'+pre(l), a, b);
+      else put('\n'+pre({d: l.d, m: l.m}), a, b);
     }
     else if(k === 'historyUndo'){ e.preventDefault(); hist(past, next); }
     else if(k === 'historyRedo'){ e.preventDefault(); hist(next, past); }
@@ -211,8 +222,8 @@ window.RichText = function(el, {icon, change}){
     else if(k.startsWith('delete')){
       if(a !== b){ e.preventDefault(); return put('', a, b); }
       const o = lineAt(a), r = getSelection().getRangeAt(0), n = r.startContainer;
-      if(k.endsWith('Backward') && a === o.at && (o.l.m || o.l.d)){                            // 行首：先拿掉記號，再一層一層往外
-        e.preventDefault(); return o.l.m ? relabel(o, {d: o.l.d, m: ''}) : indent(-1);
+      if(k.endsWith('Backward') && a === o.at && (o.l.h || o.l.m || o.l.d)){                   // 行首：先拿掉標題，再拿掉記號，再一層一層往外
+        e.preventDefault(); return o.l.h ? relabel(o, {d: o.l.d, m: o.l.m}) : o.l.m ? relabel(o, {d: o.l.d, m: ''}) : indent(-1);
       }
       const p = isLn(n) ? n.childNodes[r.startOffset-1] : r.startOffset === 0 ? n.previousSibling : null;
       if(k === 'deleteContentBackward' && isLk(p)){ e.preventDefault(); return put('', a-p.dataset.raw.length, a); }   // 網址整塊一起刪
@@ -236,7 +247,7 @@ window.RichText = function(el, {icon, change}){
     let [a, b] = sel(); const old = cur.slice(a, b), url = tokens(t.trim())[0];
     if(old.trim() && url?.bare && url.raw === t.trim() && !old.includes('\n') && !tokens(old).length) return put(linkRaw(old, url.url), a, b);   // 選了文字再貼網址 → 文字變成網址
     const glue = tokens(t).some(k=>k.bare && k.at+k.raw.length === t.length) && cur[b] && !/\s/.test(cur[b]) ? ' ' : '';
-    const o = lineAt(a); if(a === o.at && (o.l.m || o.l.d) && pre(parse(t))) a = o.s;            // 貼上的是清單：用它自己的記號
+    const o = lineAt(a); if(a === o.at && (o.l.h || o.l.m || o.l.d) && pre(parse(t))) a = o.s;            // 貼上的是清單：用它自己的記號
     put(t+glue, a, b);
   });
   for(const ev of ['copy', 'cut']) el.addEventListener(ev, e=>{ const [a, b] = sel(); if(a === b) return; e.preventDefault(); const o = lineAt(a); e.clipboardData.setData('text/plain', cur.slice(a === o.at && cur.slice(a, b).includes('\n') ? o.s : a, b)); if(ev === 'cut') put('', a, b); });
@@ -289,11 +300,11 @@ window.RichText = function(el, {icon, change}){
       const focus = document.activeElement === el, [a, b] = focus ? sel() : [0, 0];
       cur = t; draw(t); if(focus) select(Math.min(a, t.length), Math.min(b, t.length));
     },
-    sel, select, indent, close: closePop, get open(){ return !!lk; },
+    sel, select, indent, heading, close: closePop, get open(){ return !!lk; },
     // 整頁重畫、會把編輯區拿下來再放回去時用：拿下來會觸發「離開」，不要讓它把舊內容存回去
     hold(on){ mute = on; if(on) closePop(); },
   };
 };
 RichText.tokens = tokens;
-RichText.plain = text => { let o = '', i = 0; for(const t of tokens(text)){ o += text.slice(i, t.at)+t.name; i = t.at+t.raw.length; } return o+text.slice(i); };
+RichText.plain = src => { const text = src.split('\n').map(x=>{ const l = parse(x); return pre({d: l.d, m: l.m})+l.body; }).join('\n'); let o = '', i = 0; for(const t of tokens(text)){ o += text.slice(i, t.at)+t.name; i = t.at+t.raw.length; } return o+text.slice(i); };
 })();

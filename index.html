@@ -116,9 +116,13 @@ img:not([src]){visibility:hidden}
 .att .imgs{margin:0}
 .ed{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
 .ed.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
-.ln{position:relative;padding-left:calc(var(--d)*1.9em)}
-.ln[data-m]{padding-left:calc((var(--d) + 1)*1.9em)}
-.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.9em + .2em);color:var(--muted);white-space:nowrap}
+.ln{position:relative;padding-left:calc(var(--d)*1.8rem)}
+.ln[data-m]{padding-left:calc((var(--d) + 1)*1.8rem)}
+.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.8rem + .2rem);color:var(--muted);white-space:nowrap}
+.ln[data-h]{font-weight:700;line-height:1.5}
+.ln[data-h="1"]{font-size:1.6em}
+.ln[data-h="2"]{font-size:1.25em}
+.ln[data-h]:not(:first-child){margin-top:.35em}
 .lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
 .lk:hover{text-decoration-color:currentColor}
 .lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
@@ -236,6 +240,7 @@ const ICONS = {
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
+  heading:'<path d="M6 5v14M18 5v14M6 12h12"/>',
   outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
 };
@@ -339,7 +344,7 @@ function headHTML(r, tabs){
   return '<div class="head">'+btn('home', 'back', '總覽 (Esc)')
     + '<input class="title" data-k="title" placeholder="標題" value="'+esc(r.title)+'"><span class="cnt" id="cnt" title="字數">'+count(r.text)+'</span>'
     + (tabs ? '<span class="mobtabs"><button class="ib '+(mv==='text'?'on':'')+'" data-act="mvText" title="內容">'+icon('doc')+'</button><button class="ib '+(mv==='chars'?'on':'')+'" data-act="mvChars" title="角色">'+icon('people')+'</button></span>' : '')
-    + (tabs ? '' : btn('ded', 'outdent', '往外一層 (Shift+Tab)') + btn('ind', 'indent', '往內一層 (Tab)'))
+    + (tabs ? '' : btn('head', 'heading', '標題：大 → 中 → 一般（也可以在行首打 # 或 ##）') + btn('ded', 'outdent', '往外一層 (Shift+Tab)') + btn('ind', 'indent', '往內一層 (Tab)'))
     + btn('txtIn', 'upload', '讀入文字檔（接在後面）') + btn('txtOut', 'download', '存成文字檔') + btn('del', 'trash', '刪除', 'del') + '</div>';
 }
 const textHTML = r => '<textarea class="text" data-k="text" data-scroll="text" placeholder="…" spellcheck="false">'+'\n'+esc(r.text)+'</textarea>';
@@ -414,7 +419,7 @@ $('page').addEventListener('input', e=>{
   else $('cnt').textContent = count(v);
 });
 
-$('page').addEventListener('pointerdown', e=>{ if(e.target.closest('[data-act=ind],[data-act=ded]')) e.preventDefault(); });   // 按縮排時游標留在原地
+$('page').addEventListener('pointerdown', e=>{ if(e.target.closest('[data-act=head],[data-act=ind],[data-act=ded]')) e.preventDefault(); });   // 按縮排時游標留在原地
 
 /* ===== 按鈕 ===== */
 const undos = [];   // 刪除、搬動、刪圖片可以復原；打字的復原用輸入框自己的 Ctrl+Z
@@ -446,6 +451,7 @@ function openNew(type, props, focus){
   setTimeout(()=>document.querySelector('[data-k="'+focus+'"]')?.focus(), 30);
 }
 const ACT = {
+  head: ()=>rt.heading(),
   ind: ()=>rt.indent(1),
   ded: ()=>rt.indent(-1),
   home: ()=>go(''),
