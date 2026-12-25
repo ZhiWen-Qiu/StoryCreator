@@ -1,7 +1,8 @@
 /* ===== Google Drive 同步 =====
    資料存在 Google Drive 的 appDataFolder（App 專屬的隱藏資料夾，雲端硬碟裡看不到，也碰不到你其他的檔案）
    - 文字全部在 storycreator.json；每張圖片各自一個檔 story-img-<id>
-   - 和 Schedule 用同一個 Google 用戶端 ID，所以隱藏資料夾也是同一個 → 這裡只碰上面這兩種檔名
+   - 蓋掉雲端之前會自動備份（backup.js）。圖片沒人用了也留 400 天，比備份久，還原舊備份時圖才還在
+   - 和 Schedule 用同一個 Google 用戶端 ID，所以隱藏資料夾也是同一個 → 這裡只碰上面這兩種檔名和 storycreator-backup-
    - 權杖只放在記憶體，大約 1 小時過期；過期或重新開啟後點一下畫面重新連線
    - 檔案裡的 v：資料格式的版本。舊網頁看到比自己新的 v 就不同步，才不會把不認識的欄位洗掉（2 = 靈感可以放圖片）
    - 合併規則在 store.js 的 merge() */
@@ -11,7 +12,7 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const FILE = 'storycreator.json', IMG = 'story-img-';
 const META_KEY = 'storycreator.sync';
 const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
-const PULL_MS = 60*1000, PUSH_DELAY = 3000, IMG_KEEP = 30*864e5, BIG = 4*1024*1024;
+const PULL_MS = 60*1000, PUSH_DELAY = 3000, IMG_KEEP = 400*864e5;
 // 打開 App 時自動連線（整頁跳到 Google 再跳回來）。要先在 Google Cloud Console 的這個用戶端 ID
 // 加上「已授權的重新導向 URI」https://zhiwen-qiu.github.io/StoryCreator/ ，不然會卡在 Google 的錯誤頁
 const AUTO_REDIRECT = true;
@@ -121,28 +122,7 @@ async function api(url, opts){
   if(!r.ok){ const e = new Error('Google Drive 回應 '+r.status); e.status = r.status; throw e; }
   return r;
 }
-async function list(q, fields){
-  const out = []; let page = '';
-  do{
-    const p = new URLSearchParams({spaces: 'appDataFolder', q: q+' and trashed=false', orderBy: 'createdTime', pageSize: '1000', fields: 'nextPageToken,files('+fields+')'});
-    if(page) p.set('pageToken', page);
-    const d = await (await api(API+'/files?'+p)).json();
-    out.push(...(d.files || [])); page = d.nextPageToken || '';
-  } while(page);
-  return out;
-}
-async function create(name, blob, type){
-  const info = JSON.stringify({name, parents: ['appDataFolder']});
-  if(blob.size > BIG){                                    // 大檔案：Google 要求分兩步傳
-    const r = await api(UP+'/files?uploadType=resumable&fields=id,md5Checksum', {method: 'POST',
-      headers: {'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type}, body: info});
-    return (await api(r.headers.get('Location'), {method: 'PUT', headers: {'Content-Type': type}, body: blob})).json();
-  }
-  const b = 'story'+Math.random().toString(36).slice(2);
-  const body = new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+info+'\r\n--'+b+'\r\nContent-Type: '+type+'\r\n\r\n', blob, '\r\n--'+b+'--']);
-  return (await api(UP+'/files?uploadType=multipart&fields=id,md5Checksum', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary='+b}, body})).json();
-}
-const del = id => api(API+'/files/'+id, {method: 'DELETE'});
+const {list, create, del} = DriveFiles(api), bk = DriveBackup({name: 'storycreator', api});
 
 /* ---- 同步 ----
    s = {fileId, md5, base, imgs}：md5 = 上次看到的雲端版本；base = 那個版本每筆的修改時間；imgs = 圖片還沒對完 */
@@ -159,7 +139,7 @@ async function syncOnce(){
       const r = await api(API+'/files/'+s.fileId+'?alt=media', {cache: 'no-store'});
       let d = null; try{ d = JSON.parse(await r.text()); }catch(e){}
       if(!d || d.app !== 'storycreator' || !Array.isArray(d.recs)) throw new Error('雲端的檔案讀不懂，沒有動它');
-      if(d.v > 2) throw new Error('雲端是新版的資料，請重新整理網頁');
+      if(d.v > Store.V) throw new Error('雲端是新版的資料，請重新整理網頁');
       const m = Store.merge(d.recs, s.base);
       if(m.copies) hooks.toast('兩台裝置改了同一篇，舊的那份另存成 ⧉');
       await Store.flush();
@@ -169,10 +149,10 @@ async function syncOnce(){
   }
 
   const need = !s.fileId || Store.dirty(s.base);
-  let cloud = null;                                       // 雲端的圖片：id → {id, createdTime}
+  let cloud = null;                                       // 雲端的圖片：id → {id, appProperties}
   if(need || s.imgs){
     s.imgs = true; await save();
-    cloud = new Map((await list("name contains '"+IMG+"'", 'id,name,createdTime')).filter(f=>f.name.startsWith(IMG)).map(f=>[f.name.slice(IMG.length), f]));
+    cloud = new Map((await list("name contains '"+IMG+"'", 'id,name,appProperties')).filter(f=>f.name.startsWith(IMG)).map(f=>[f.name.slice(IMG.length), f]));
     const have = await Store.imgKeys();
     for(const id of Store.usedImgs()) if(!cloud.has(id) && have.has(id)){   // 先傳圖片再傳文字，別台才不會拿到沒有圖的角色
       const blob = await Store.getImg(id);
@@ -181,8 +161,9 @@ async function syncOnce(){
   }
   if(need){
     const base = Store.versions();
-    const body = new Blob([JSON.stringify({app: 'storycreator', v: 2, recs: Store.snapshot()})], {type: 'application/json'});
+    const body = new Blob([JSON.stringify({app: 'storycreator', v: Store.V, recs: Store.snapshot()})], {type: 'application/json'});
     if(s.fileId){
+      await bk.guard(s.fileId, body.size);
       s.md5 = (await (await api(UP+'/files/'+s.fileId+'?uploadType=media&fields=md5Checksum', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body})).json()).md5Checksum;
     } else {
       const f = await create(FILE, body, 'application/json');
@@ -198,9 +179,17 @@ async function syncOnce(){
       await Store.addImg(await (await api(API+'/files/'+cloud.get(id).id+'?alt=media')).blob(), id);
       hooks.onImg(id);
     }
-    for(const [id, f] of cloud) if(!used.has(id) && f.createdTime && Date.now() - Date.parse(f.createdTime) > IMG_KEEP) await del(f.id).catch(()=>{});   // 沒人用超過 30 天的圖
+    for(const [id, f] of cloud){                          // 沒人用的圖：先記下日期，過了 IMG_KEEP 才刪
+      const t = +f.appProperties?.unused || 0, mark = v => api(API+'/files/'+f.id, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({appProperties: {unused: v}})});
+      try{
+        if(used.has(id)){ if(t) await mark(null); }
+        else if(!t) await mark(String(Date.now()));
+        else if(Date.now() - t > IMG_KEEP) await del(f.id);
+      }catch(e){ if(e.auth) throw e; }
+    }
     s.imgs = false; await save();
   }
+  await bk.guard(s.fileId);                               // 至少要有一份備份
 }
 const locked = fn => navigator.locks ? navigator.locks.request('storycreator-sync', fn) : fn();   // 開兩個分頁時輪流同步
 async function sync(){
@@ -232,6 +221,15 @@ function changed(){
   setState(state === 'busy' ? 'busy' : idleState());
 }
 
+async function openBackups(){
+  if(!hasToken()){ connect(); return; }
+  await sync();                       // 先把這台還沒上傳的改動存上去
+  bk.open(restoreCloud, '現在的內容會先自動備份。備份裡有的會換回那時的樣子，之後新增的會留著。');
+}
+async function restoreCloud(text){
+  hooks.toast('已還原 '+await Store.importAll(text)); await Store.flush();
+}
+
 async function init(h){
   hooks = h;
   if(redirecting) return;
@@ -244,5 +242,5 @@ async function init(h){
   addEventListener('offline', ()=>{ if(meta.connected) setState('error', '沒有網路，連上網路後會自動同步'); });
 }
 
-window.Sync = {init, changed, connect, disconnect, sync, hasToken, get connected(){ return !!meta.connected; }};
+window.Sync = {init, changed, connect, disconnect, sync, openBackups, backupNext: bk.force, hasToken, get connected(){ return !!meta.connected; }};
 })();

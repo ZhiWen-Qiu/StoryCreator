@@ -7,6 +7,7 @@
    - imgs：圖片檔 {id, blob, at}
    - kv：同步狀態 */
 (function(){
+const V = 2;   // 資料格式的版本：改到舊網頁看不懂的程度才加 1（舊資料的轉換寫在 norm）。雲端、備份、匯出檔都會寫上
 const NAME = 'storycreator', FLUSH_MS = 300, DAY = 864e5;
 const TYPES = ['story', 'char', 'idea'];
 let idb = null, timer = null, chan = null;
@@ -143,11 +144,12 @@ const toDataURL = b => new Promise((res, rej)=>{ const f = new FileReader(); f.o
 async function exportAll(){
   const imgs = {};
   for(const id of usedImgs()){ const b = await getImg(id); if(b) imgs[id] = await toDataURL(b); }
-  return new Blob([JSON.stringify({app: NAME, v: 1, at: Date.now(), recs: snapshot().filter(r=>!r.del), imgs})], {type: 'application/json'});
+  return new Blob([JSON.stringify({app: NAME, v: V, at: Date.now(), recs: snapshot().filter(r=>!r.del), imgs})], {type: 'application/json'});
 }
 async function importAll(text){  // 檔案裡有的就用檔案的，檔案裡沒有的不動
   const d = JSON.parse(text);
   if(d.app !== NAME || !Array.isArray(d.recs)) throw new Error('不是 StoryCreator 的匯出檔');
+  if(d.v > V) throw new Error('這是新版的檔案，請重新整理網頁');
   for(const id in d.imgs || {}) if(/^data:image\//.test(d.imgs[id])) await addImg(await (await fetch(d.imgs[id])).blob(), id);
   let n = 0;
   for(const raw of d.recs){
@@ -163,6 +165,6 @@ async function importAll(text){  // 檔案裡有的就用檔案的，檔案裡�
 const kvGet = k => wrap(os('kv').get(k));
 const kvSet = (k, v) => { const st = os('kv', 'readwrite'); st.put(v, k); return done(st.transaction); };
 
-window.Store = {hooks, open, flush, get, all, create, update, setField, remove, revive, merge, versions, dirty, snapshot,
+window.Store = {V, hooks, open, flush, get, all, create, update, setField, remove, revive, merge, versions, dirty, snapshot,
   addImg, getImg, imgKeys, usedImgs, exportAll, importAll, kvGet, kvSet};
 })();

@@ -178,6 +178,7 @@ img:not([src]){visibility:hidden}
 <div id="toast" hidden></div>
 <div id="setPop" hidden><div class="box">
   <button id="setSync"></button>
+  <button id="setCloud" title="每次蓋掉雲端之前自動備份：一天內全留、30 天每天一份、一年每月一份"></button>
   <button id="setDisc" title="資料留在這台裝置和雲端"></button>
   <button id="setExport" title="全部資料，含圖片"></button>
   <button id="setImport" title="檔案裡有的會取代現在的，其他不動"></button>
@@ -188,6 +189,7 @@ img:not([src]){visibility:hidden}
 <input type="file" id="pickImg" accept="image/*" multiple hidden>
 <input type="file" id="pickJson" accept=".json,application/json" hidden>
 <script src="store.js"></script>
+<script src="backup.js"></script>
 <script src="sync.js"></script>
 <script src="richtext.js"></script>
 <script>
@@ -219,6 +221,7 @@ const ICONS = {
   cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
 };
@@ -545,7 +548,7 @@ function updSync(st, err, dirty){
   b.className = 'ib '+({ok:'ok', error:'err', busy:'busy', login:'login'}[st]||'')+(dirty && st !== 'busy' ? ' dirty' : '');
   b.innerHTML = icon(ic, 19);
   b.title = txt+(err ? '：'+err : '')+(dirty && st !== 'busy' ? '｜有修改還沒同步' : '');
-  $('setSync').hidden = $('setDisc').hidden = !Sync.connected;
+  $('setSync').hidden = $('setCloud').hidden = $('setDisc').hidden = !Sync.connected;
 }
 const syncNow = ()=> Sync.hasToken() ? Sync.sync() : Sync.connect();
 $('home').innerHTML = icon('home', 19); $('setBtn').innerHTML = icon('sliders', 19);
@@ -557,11 +560,13 @@ for(const [id, ic] of [['vPrev','chevl'],['vNext','chevr'],['vStar','star'],['vD
 $('syncBtn').onclick = syncNow;
 $('setBtn').onclick = ()=>$('setPop').hidden = false;
 $('setPop').onclick = e=>{ if(e.target.id === 'setPop' || e.target.closest('button')) $('setPop').hidden = true; };
+$('setCloud').innerHTML = icon('history')+'雲端備份';
+$('setCloud').onclick = ()=>Sync.openBackups();
 $('setSync').onclick = syncNow;
 $('setDisc').onclick = ()=>Sync.disconnect();
 $('setExport').onclick = async ()=>save(await Store.exportAll(), 'storycreator-'+day(Date.now()).replace(/\//g, '-')+'.json');
 $('setImport').onclick = ()=>$('pickJson').click();
-picked('pickJson', async ([f])=>{ try{ toast(icon('upload')+' '+await Store.importAll(await f.text())); }catch(e){ toast(icon('upload')+' '+esc(e instanceof SyntaxError ? '檔案讀不懂' : e.message)); } });
+picked('pickJson', async ([f])=>{ try{ Sync.backupNext(); toast(icon('upload')+' '+await Store.importAll(await f.text())); }catch(e){ toast(icon('upload')+' '+esc(e instanceof SyntaxError ? '檔案讀不懂' : e.message)); } });
 
 /* ===== 開始 ===== */
 Store.hooks.changed = ()=>Sync.changed();

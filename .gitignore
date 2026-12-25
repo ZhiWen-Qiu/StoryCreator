@@ -4,6 +4,7 @@
 !/index.html
 !/store.js
 !/sync.js
+!/backup.js
 !/richtext.js
 !/sw.js
 !/manifest.webmanifest
